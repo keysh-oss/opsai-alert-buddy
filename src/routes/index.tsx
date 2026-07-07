@@ -1,24 +1,231 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { Activity, Hash, Radio, FileText, History } from "lucide-react";
+import { StatusCard } from "@/components/dashboard/StatusCard";
+import { IncidentModal } from "@/components/dashboard/IncidentModal";
+import { metrics, historicIncidents, pirRca, liveIncidents } from "@/lib/mock-data";
 
-// No head() here: the home route inherits title/description/og/twitter from
-// __root.tsx, and ships no og:image so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
-  component: Index,
+  head: () => ({
+    meta: [
+      { title: "OPSAI Dashboard — Network Operations Console" },
+      {
+        name: "description",
+        content:
+          "Real-time OPSAI operations dashboard: RADIUS, BGP, APN, packet loss, historic incidents, and PIR/RCA tracking.",
+      },
+      { property: "og:title", content: "OPSAI Dashboard" },
+      { property: "og:description", content: "Network operations console for OPSAI." },
+    ],
+  }),
+  component: Dashboard,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
+const sevBadge = {
+  P1: "text-[oklch(0.65_0.26_25)] border-[oklch(0.65_0.26_25)]",
+  P2: "text-[oklch(0.82_0.18_80)] border-[oklch(0.82_0.18_80)]",
+  P3: "text-[oklch(0.85_0.22_155)] border-[oklch(0.85_0.22_155)]",
+} as const;
+
+function Dashboard() {
+  const [now, setNow] = useState(new Date());
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [seen, setSeen] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    const i = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(i);
+  }, []);
+
+  // Simulate slack channel push: pop first incident shortly after load, second later
+  useEffect(() => {
+    const t1 = setTimeout(() => setActiveIndex(0), 1500);
+    const t2 = setTimeout(() => {
+      setActiveIndex((cur) => (cur === null ? 1 : cur));
+    }, 12000);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, []);
+
+  const dismiss = () => {
+    if (activeIndex !== null) {
+      setSeen((s) => new Set(s).add(liveIncidents[activeIndex].id));
+    }
+    setActiveIndex(null);
+  };
+  const nextIncident = () => {
+    if (activeIndex !== null && activeIndex + 1 < liveIncidents.length) {
+      setSeen((s) => new Set(s).add(liveIncidents[activeIndex].id));
+      setActiveIndex(activeIndex + 1);
+    }
+  };
+
+  const activeCount = liveIncidents.length;
+
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div className="min-h-screen text-foreground">
+      {/* Header */}
+      <header className="border-b border-border panel rounded-none">
+        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 rounded bg-primary/10 border border-primary/40 flex items-center justify-center">
+              <Radio className="h-4 w-4 text-primary" />
+            </div>
+            <div>
+              <h1 className="text-sm font-bold tracking-[0.25em] uppercase">
+                OPSAI <span className="text-primary">Dashboard</span>
+              </h1>
+              <p className="text-[10px] text-muted-foreground uppercase tracking-widest">
+                Network Operations Console · v1.0
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-6 text-xs">
+            <div className="flex items-center gap-2">
+              <span className="status-dot bg-primary blink" />
+              <span className="text-muted-foreground uppercase tracking-widest">Live</span>
+            </div>
+            <div className="text-muted-foreground tabular-nums">
+              {now.toISOString().replace("T", " ").slice(0, 19)} UTC
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto px-6 py-6 space-y-6">
+        {/* Status grid */}
+        <section>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground flex items-center gap-2">
+              <Activity className="h-3 w-3" /> System Health
+            </h2>
+            <span className="text-[10px] text-muted-foreground">Refreshed every 5s</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {metrics.map((m) => (
+              <StatusCard key={m.label} field={m} />
+            ))}
+          </div>
+        </section>
+
+        {/* Slack feed + Active incidents */}
+        <section className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+          <div className="panel p-4 lg:col-span-2">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground flex items-center gap-2">
+                <Hash className="h-3 w-3" /> incidence-war-room · live feed
+              </h2>
+              <span className="text-[10px] text-primary">
+                {activeCount} active · {seen.size} ack'd
+              </span>
+            </div>
+            <div className="space-y-2">
+              {liveIncidents.map((inc, i) => {
+                const isSeen = seen.has(inc.id);
+                return (
+                  <button
+                    key={inc.id}
+                    onClick={() => setActiveIndex(i)}
+                    className="w-full text-left flex items-center gap-3 px-3 py-2 rounded border border-border hover:bg-secondary/50 transition"
+                  >
+                    <span
+                      className={`status-dot ${
+                        inc.severity === "P1"
+                          ? "bg-[oklch(0.65_0.26_25)]"
+                          : "bg-[oklch(0.82_0.18_80)]"
+                      } ${!isSeen ? "blink" : ""}`}
+                    />
+                    <span className={`text-[10px] font-bold px-1.5 py-0.5 border rounded ${sevBadge[inc.severity]}`}>
+                      {inc.severity}
+                    </span>
+                    <span className="text-xs text-muted-foreground w-20 shrink-0">{inc.id}</span>
+                    <span className="text-sm flex-1 truncate">{inc.title}</span>
+                    <span className="text-[10px] text-muted-foreground uppercase tracking-widest">
+                      {inc.status}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="panel p-4">
+            <h2 className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground mb-3 flex items-center gap-2">
+              <FileText className="h-3 w-3" /> PIR / RCA
+            </h2>
+            <div className="space-y-3">
+              {pirRca.map((p) => (
+                <div key={p.id} className="border border-border rounded p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] text-muted-foreground">{p.id}</span>
+                    <span className="text-[10px] text-accent uppercase tracking-widest">{p.status}</span>
+                  </div>
+                  <div className="text-xs font-semibold mt-1">{p.title}</div>
+                  <div className="text-[11px] text-muted-foreground mt-1 leading-relaxed">
+                    {p.summary}
+                  </div>
+                  <div className="text-[10px] text-muted-foreground mt-2">owner · {p.owner}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Historic incidents */}
+        <section className="panel p-4">
+          <h2 className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground mb-3 flex items-center gap-2">
+            <History className="h-3 w-3" /> Historic Incidents
+          </h2>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="text-left text-muted-foreground uppercase tracking-widest text-[10px] border-b border-border">
+                  <th className="py-2 pr-4">ID</th>
+                  <th className="py-2 pr-4">Date</th>
+                  <th className="py-2 pr-4">Title</th>
+                  <th className="py-2 pr-4">Severity</th>
+                  <th className="py-2 pr-4">Duration</th>
+                </tr>
+              </thead>
+              <tbody>
+                {historicIncidents.map((h) => (
+                  <tr key={h.id} className="border-b border-border/50 hover:bg-secondary/30">
+                    <td className="py-2 pr-4 text-muted-foreground">{h.id}</td>
+                    <td className="py-2 pr-4 tabular-nums">{h.date}</td>
+                    <td className="py-2 pr-4">{h.title}</td>
+                    <td className="py-2 pr-4">
+                      <span
+                        className={`text-[10px] font-bold px-1.5 py-0.5 border rounded ${
+                          sevBadge[h.severity as keyof typeof sevBadge]
+                        }`}
+                      >
+                        {h.severity}
+                      </span>
+                    </td>
+                    <td className="py-2 pr-4 tabular-nums text-muted-foreground">{h.duration}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <footer className="text-center text-[10px] text-muted-foreground uppercase tracking-[0.3em] py-4">
+          OPSAI · Ops Intelligence · pulling from #incidence-war-room (mock)
+        </footer>
+      </main>
+
+      {activeIndex !== null && (
+        <IncidentModal
+          incident={liveIncidents[activeIndex]}
+          onClose={dismiss}
+          onNext={nextIncident}
+          index={activeIndex}
+          total={liveIncidents.length}
+        />
+      )}
     </div>
   );
 }

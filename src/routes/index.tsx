@@ -1,9 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { Activity, Hash, Radio, FileText, History } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
+import { Activity, Hash, Radio, FileText, History, AlertTriangle } from "lucide-react";
 import { StatusCard } from "@/components/dashboard/StatusCard";
 import { IncidentModal } from "@/components/dashboard/IncidentModal";
-import { metrics, historicIncidents, pirRca, liveIncidents } from "@/lib/mock-data";
+import { metrics, historicIncidents, pirRca } from "@/lib/mock-data";
+import { getSlackIncidents } from "@/lib/slack.functions";
+
+const incidentsQuery = queryOptions({
+  queryKey: ["slack-incidents"],
+  queryFn: () => getSlackIncidents(),
+  refetchInterval: 15000,
+});
 
 export const Route = createFileRoute("/")({
   head: () => ({

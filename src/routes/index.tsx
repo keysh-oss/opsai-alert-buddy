@@ -135,7 +135,7 @@ function Dashboard() {
           <div className="panel p-4 lg:col-span-2">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground flex items-center gap-2">
-                <Hash className="h-3 w-3" /> incidence-war-room · live feed
+                <Hash className="h-3 w-3" /> {channelLabel.replace(/^#/, "")} · live feed
               </h2>
               <span className="text-[10px] text-primary">
                 {activeCount} active · {seen.size} ack'd

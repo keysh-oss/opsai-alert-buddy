@@ -1,9 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { Activity, Hash, Radio, FileText, History } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
+import { Activity, Hash, Radio, FileText, History, AlertTriangle } from "lucide-react";
 import { StatusCard } from "@/components/dashboard/StatusCard";
 import { IncidentModal } from "@/components/dashboard/IncidentModal";
-import { metrics, historicIncidents, pirRca, liveIncidents } from "@/lib/mock-data";
+import { metrics, historicIncidents, pirRca } from "@/lib/mock-data";
+import { getSlackIncidents } from "@/lib/slack.functions";
+
+const incidentsQuery = queryOptions({
+  queryKey: ["slack-incidents"],
+  queryFn: () => getSlackIncidents(),
+  refetchInterval: 15000,
+});
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -18,8 +26,14 @@ export const Route = createFileRoute("/")({
       { property: "og:description", content: "Network operations console for OPSAI." },
     ],
   }),
+  loader: ({ context }) => context.queryClient.ensureQueryData(incidentsQuery),
+  errorComponent: ({ error }) => (
+    <div className="p-6 text-sm text-destructive">Failed to load dashboard: {error.message}</div>
+  ),
+  notFoundComponent: () => <div className="p-6 text-sm">Not found.</div>,
   component: Dashboard,
 });
+
 
 const sevBadge = {
   P1: "text-[oklch(0.65_0.26_25)] border-[oklch(0.65_0.26_25)]",
@@ -31,26 +45,31 @@ function Dashboard() {
   const [now, setNow] = useState(new Date());
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [seen, setSeen] = useState<Set<string>>(new Set());
+  const alertedRef = useRef<Set<string>>(new Set());
+
+  const { data } = useSuspenseQuery(incidentsQuery);
+  const liveIncidents = data.incidents;
+  const channelLabel = data.channel;
 
   useEffect(() => {
     const i = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(i);
   }, []);
 
-  // Simulate slack channel push: pop first incident shortly after load, second later
+  // Auto-popup when a new incident arrives from Slack
   useEffect(() => {
-    const t1 = setTimeout(() => setActiveIndex(0), 1500);
-    const t2 = setTimeout(() => {
-      setActiveIndex((cur) => (cur === null ? 1 : cur));
-    }, 12000);
-    return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-    };
-  }, []);
+    if (activeIndex !== null) return;
+    const idx = liveIncidents.findIndex(
+      (inc) => !alertedRef.current.has(inc.id) && !seen.has(inc.id),
+    );
+    if (idx >= 0) {
+      alertedRef.current.add(liveIncidents[idx].id);
+      setActiveIndex(idx);
+    }
+  }, [liveIncidents, activeIndex, seen]);
 
   const dismiss = () => {
-    if (activeIndex !== null) {
+    if (activeIndex !== null && liveIncidents[activeIndex]) {
       setSeen((s) => new Set(s).add(liveIncidents[activeIndex].id));
     }
     setActiveIndex(null);
@@ -63,6 +82,7 @@ function Dashboard() {
   };
 
   const activeCount = liveIncidents.length;
+
 
   return (
     <div className="min-h-screen text-foreground">
@@ -115,13 +135,24 @@ function Dashboard() {
           <div className="panel p-4 lg:col-span-2">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground flex items-center gap-2">
-                <Hash className="h-3 w-3" /> incidence-war-room · live feed
+                <Hash className="h-3 w-3" /> {channelLabel.replace(/^#/, "")} · live feed
               </h2>
               <span className="text-[10px] text-primary">
                 {activeCount} active · {seen.size} ack'd
               </span>
             </div>
             <div className="space-y-2">
+              {data.error && (
+                <div className="flex items-center gap-2 text-[11px] text-destructive border border-destructive/40 bg-destructive/5 rounded px-3 py-2">
+                  <AlertTriangle className="h-3 w-3" />
+                  Slack: {data.error}
+                </div>
+              )}
+              {liveIncidents.length === 0 && !data.error && (
+                <div className="text-[11px] text-muted-foreground px-3 py-6 text-center border border-dashed border-border rounded">
+                  No messages in {channelLabel} yet.
+                </div>
+              )}
               {liveIncidents.map((inc, i) => {
                 const isSeen = seen.has(inc.id);
                 return (
@@ -213,7 +244,7 @@ function Dashboard() {
         </section>
 
         <footer className="text-center text-[10px] text-muted-foreground uppercase tracking-[0.3em] py-4">
-          OPSAI · Ops Intelligence · pulling from #incidence-war-room (mock)
+          OPSAI · Ops Intelligence · pulling from {channelLabel} via Slack API
         </footer>
       </main>
 

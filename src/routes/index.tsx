@@ -39,26 +39,31 @@ function Dashboard() {
   const [now, setNow] = useState(new Date());
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [seen, setSeen] = useState<Set<string>>(new Set());
+  const alertedRef = useRef<Set<string>>(new Set());
+
+  const { data } = useSuspenseQuery(incidentsQuery);
+  const liveIncidents = data.incidents;
+  const channelLabel = data.channel;
 
   useEffect(() => {
     const i = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(i);
   }, []);
 
-  // Simulate slack channel push: pop first incident shortly after load, second later
+  // Auto-popup when a new incident arrives from Slack
   useEffect(() => {
-    const t1 = setTimeout(() => setActiveIndex(0), 1500);
-    const t2 = setTimeout(() => {
-      setActiveIndex((cur) => (cur === null ? 1 : cur));
-    }, 12000);
-    return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-    };
-  }, []);
+    if (activeIndex !== null) return;
+    const idx = liveIncidents.findIndex(
+      (inc) => !alertedRef.current.has(inc.id) && !seen.has(inc.id),
+    );
+    if (idx >= 0) {
+      alertedRef.current.add(liveIncidents[idx].id);
+      setActiveIndex(idx);
+    }
+  }, [liveIncidents, activeIndex, seen]);
 
   const dismiss = () => {
-    if (activeIndex !== null) {
+    if (activeIndex !== null && liveIncidents[activeIndex]) {
       setSeen((s) => new Set(s).add(liveIncidents[activeIndex].id));
     }
     setActiveIndex(null);
@@ -71,6 +76,7 @@ function Dashboard() {
   };
 
   const activeCount = liveIncidents.length;
+
 
   return (
     <div className="min-h-screen text-foreground">

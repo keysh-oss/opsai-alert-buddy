@@ -244,7 +244,7 @@ function Dashboard() {
         </section>
 
         <footer className="text-center text-[10px] text-muted-foreground uppercase tracking-[0.3em] py-4">
-          OPSAI · Ops Intelligence · pulling from #incidence-war-room (mock)
+          OPSAI · Ops Intelligence · pulling from {channelLabel} via Slack API
         </footer>
       </main>
 

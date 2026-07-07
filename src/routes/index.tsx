@@ -26,8 +26,14 @@ export const Route = createFileRoute("/")({
       { property: "og:description", content: "Network operations console for OPSAI." },
     ],
   }),
+  loader: ({ context }) => context.queryClient.ensureQueryData(incidentsQuery),
+  errorComponent: ({ error }) => (
+    <div className="p-6 text-sm text-destructive">Failed to load dashboard: {error.message}</div>
+  ),
+  notFoundComponent: () => <div className="p-6 text-sm">Not found.</div>,
   component: Dashboard,
 });
+
 
 const sevBadge = {
   P1: "text-[oklch(0.65_0.26_25)] border-[oklch(0.65_0.26_25)]",

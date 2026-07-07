@@ -142,6 +142,17 @@ function Dashboard() {
               </span>
             </div>
             <div className="space-y-2">
+              {data.error && (
+                <div className="flex items-center gap-2 text-[11px] text-destructive border border-destructive/40 bg-destructive/5 rounded px-3 py-2">
+                  <AlertTriangle className="h-3 w-3" />
+                  Slack: {data.error}
+                </div>
+              )}
+              {liveIncidents.length === 0 && !data.error && (
+                <div className="text-[11px] text-muted-foreground px-3 py-6 text-center border border-dashed border-border rounded">
+                  No messages in {channelLabel} yet.
+                </div>
+              )}
               {liveIncidents.map((inc, i) => {
                 const isSeen = seen.has(inc.id);
                 return (

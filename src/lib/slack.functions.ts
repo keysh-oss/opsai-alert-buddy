@@ -93,6 +93,43 @@ function shortTs(ts: string) {
   return d.toISOString().slice(11, 16);
 }
 
+const SEEDED: Incident[] = [
+  {
+    id: "SIAS-13307",
+    title: "Verizon 2 | 3 | 10 RADIUS Signaling Degradation",
+    severity: "P2",
+    status: "resolved",
+    channel: "#incidence-war-room",
+    reporter: "@noc-bot",
+    openedAt: "2026-07-07 08:12 UTC",
+    summary:
+      "Carrier: Verizon · Fault Type: RADIUS · Asavie Fault: External · Downtime: 1450m · APN: eaaa.asavieii.vzwentp, eaaa.asavietw.vzwentp & eaaa.asfiveg.vzwentp · Customer Impacted: multiple · Incident Category: Network. Resolution: Verizon implemented a rollback to a bad configuration on the Branchburg/Wall vExGW pair.",
+    timeline: [
+      { ts: "08:12", by: "noc-bot", text: "RADIUS signaling degradation detected on Verizon 2 | 3 | 10." },
+      { ts: "08:24", by: "on-call", text: "Ack. Engaged Verizon NOC — fault appears external." },
+      { ts: "09:05", by: "verizon", text: "Confirmed bad configuration on Branchburg/Wall vExGW pair." },
+      { ts: "32:22", by: "verizon", text: "Rollback complete. Signaling restored. Closed. Jira: SIAS-13307" },
+    ],
+  },
+  {
+    id: "LBTY-RADIUS",
+    title: "Loss of Radius traffic for Liberty APN",
+    severity: "P1",
+    status: "resolved",
+    channel: "#incidence-war-room",
+    reporter: "@aaa-monitor",
+    openedAt: "2026-07-06 22:40 UTC",
+    summary:
+      "Carrier: Liberty · Fault Type: RADIUS · Asavie Fault: Internal · Downtime: 170m · APN: secure · Customer Impacted: Multiple · Incident Category: Network. Resolution: Newly deployed Liberty 5G SA AAAs had incorrect IPs which interfered with live AAAs. Change was rolled back.",
+    timeline: [
+      { ts: "22:40", by: "aaa-monitor", text: "Radius traffic loss on Liberty 'secure' APN." },
+      { ts: "22:48", by: "on-call", text: "Ack. Investigating recent 5G SA AAA deployment." },
+      { ts: "23:15", by: "netops", text: "IP conflict identified with live AAAs. Preparing rollback." },
+      { ts: "01:30", by: "netops", text: "Rollback complete. Radius traffic restored. Closed." },
+    ],
+  },
+];
+
 export const getSlackIncidents = createServerFn({ method: "GET" }).handler(
   async (): Promise<{ incidents: Incident[]; channel: string; error?: string }> => {
     try {
@@ -100,7 +137,6 @@ export const getSlackIncidents = createServerFn({ method: "GET" }).handler(
       const info = await slack("conversations.info", { channel: channelId }).catch(() => null);
       const channelName = info?.channel?.name ?? CHANNEL_NAME;
 
-      // Ensure the bot is in the channel (safe if already joined)
       await slack("conversations.join", { channel: channelId }).catch(() => null);
 
       const history = await slack("conversations.history", {
@@ -112,7 +148,7 @@ export const getSlackIncidents = createServerFn({ method: "GET" }).handler(
         (m: SlackMessage) => !m.subtype && m.text?.trim(),
       );
 
-      const incidents: Incident[] = messages.slice(0, 10).map((m, i) => {
+      const slackIncidents: Incident[] = messages.slice(0, 10).map((m) => {
         const severity = detectSeverity(m.text);
         const status = detectStatus(m.text);
         return {
@@ -125,18 +161,21 @@ export const getSlackIncidents = createServerFn({ method: "GET" }).handler(
           openedAt: formatTs(m.ts),
           summary: m.text.slice(0, 500),
           timeline: [
-            {
-              ts: shortTs(m.ts),
-              by: m.username ?? m.user ?? "slack",
-              text: m.text.slice(0, 200),
-            },
+            { ts: shortTs(m.ts), by: m.username ?? m.user ?? "slack", text: m.text.slice(0, 200) },
           ],
         };
       });
 
-      return { incidents, channel: `#${channelName}` };
+      // Merge seeded incidents (avoid duplicates by title)
+      const seen = new Set(slackIncidents.map((i) => i.title.toLowerCase()));
+      const merged = [
+        ...slackIncidents,
+        ...SEEDED.filter((s) => !seen.has(s.title.toLowerCase())),
+      ];
+
+      return { incidents: merged, channel: `#${channelName}` };
     } catch (e: any) {
-      return { incidents: [], channel: `#${CHANNEL_NAME}`, error: e.message ?? String(e) };
+      return { incidents: SEEDED, channel: `#${CHANNEL_NAME}`, error: e.message ?? String(e) };
     }
   },
 );

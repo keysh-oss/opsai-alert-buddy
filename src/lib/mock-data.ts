@@ -22,36 +22,36 @@ export interface Incident {
 }
 
 export const metrics: MetricField[] = [
-  { label: "RADIUS Status", value: "OPERATIONAL", status: "ok", detail: "AAA cluster · 3/3 nodes · 12ms avg" },
-  { label: "BGP Status", value: "DEGRADED", status: "warn", detail: "2 of 6 peers flapping · AS64512" },
-  { label: "APN / Name", value: "iot.opsai.net", status: "ok", detail: "PDN active · 4,812 sessions" },
-  { label: "Packet Loss", value: "3.7%", status: "crit", detail: "SGi uplink · threshold 1.0%" },
+  { label: "RADIUS Status", value: "RESTORED", status: "ok", detail: "Verizon + Liberty AAAs stable · post-rollback" },
+  { label: "BGP Status", value: "OPERATIONAL", status: "ok", detail: "All eBGP peers Established" },
+  { label: "APN / Carrier", value: "Verizon · Liberty", status: "warn", detail: "eaaa.* + secure APN — watchlist" },
+  { label: "Packet Loss", value: "0.4%", status: "ok", detail: "SGi uplink · within threshold" },
 ];
 
 export const historicIncidents = [
+  { id: "SIAS-13307", date: "2026-07-07", title: "Verizon 2|3|10 RADIUS signaling degradation", severity: "P2", duration: "24h 10m" },
+  { id: "LBTY-RADIUS", date: "2026-07-06", title: "Loss of RADIUS traffic for Liberty APN 'secure'", severity: "P1", duration: "2h 50m" },
   { id: "INC-1042", date: "2026-06-14", title: "SGW node failover", severity: "P2", duration: "42m" },
-  { id: "INC-1039", date: "2026-06-02", title: "RADIUS auth latency spike", severity: "P3", duration: "18m" },
   { id: "INC-1031", date: "2026-05-21", title: "BGP session drop with upstream", severity: "P1", duration: "1h 12m" },
   { id: "INC-1025", date: "2026-05-08", title: "APN provisioning API 5xx", severity: "P2", duration: "27m" },
-  { id: "INC-1018", date: "2026-04-27", title: "Packet loss on peering link", severity: "P2", duration: "51m" },
 ];
 
 export const pirRca = [
   {
-    id: "PIR-1031",
-    title: "BGP session drop with upstream (INC-1031)",
+    id: "PIR-13307",
+    title: "Verizon RADIUS signaling degradation (SIAS-13307)",
     status: "Published",
-    owner: "Network Ops",
+    owner: "Carrier Ops",
     summary:
-      "Route reflector held stale sessions after maintenance window. RCA: mismatched hold-timer values between edge and RR after config push.",
+      "External Verizon fault on Branchburg/Wall vExGW pair. RCA: bad configuration push; rolled back by Verizon. Impacted APNs eaaa.asavieii/asavietw/asfiveg.vzwentp.",
   },
   {
-    id: "PIR-1025",
-    title: "APN provisioning API 5xx (INC-1025)",
+    id: "PIR-LBTY",
+    title: "Loss of RADIUS traffic for Liberty APN",
     status: "In review",
-    owner: "Platform",
+    owner: "Network Ops",
     summary:
-      "Provisioning service exhausted DB connection pool during nightly bulk activation. RCA: unbounded retry loop from northbound OSS.",
+      "Internal fault: newly deployed Liberty 5G SA AAAs shipped with incorrect IPs that clashed with live AAAs. Change rolled back; deploy checklist to be updated.",
   },
 ];
 

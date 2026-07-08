@@ -73,9 +73,10 @@ export const Route = createFileRoute("/api/public/seed-incidents")({
   server: {
     handlers: {
       POST: async () => {
+        let channel = "";
+        let joinErr: string | null = null;
         try {
-          const channel = await resolveChannelId();
-          let joinErr: string | null = null;
+          channel = await resolveChannelId();
           try { await slack("conversations.join", { channel }); }
           catch (e: any) { joinErr = e.message ?? String(e); }
           const posted: string[] = [];
@@ -87,7 +88,7 @@ export const Route = createFileRoute("/api/public/seed-incidents")({
             headers: { "content-type": "application/json" },
           });
         } catch (e: any) {
-          return new Response(JSON.stringify({ ok: false, error: e.message ?? String(e) }), {
+          return new Response(JSON.stringify({ ok: false, channel, joinErr, error: e.message ?? String(e) }), {
             status: 500,
             headers: { "content-type": "application/json" },
           });

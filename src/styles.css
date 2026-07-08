@@ -38,10 +38,10 @@
 
 :root {
   --radius: 1.25rem;
-  --background: oklch(0.15 0.02 250);
-  --foreground: oklch(0.95 0.01 200);
-  --panel: oklch(0.19 0.025 250);
-  --card: oklch(0.21 0.025 250);
+  --background: oklch(0.14 0.005 260);
+  --foreground: oklch(0.97 0.005 240);
+  --panel: oklch(0.19 0.006 260);
+  --card: oklch(0.22 0.006 260);
   --card-foreground: oklch(0.95 0.01 200);
   --popover: oklch(0.19 0.025 250);
   --popover-foreground: oklch(0.95 0.01 200);

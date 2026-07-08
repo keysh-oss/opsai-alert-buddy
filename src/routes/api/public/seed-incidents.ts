@@ -75,13 +75,15 @@ export const Route = createFileRoute("/api/public/seed-incidents")({
       POST: async () => {
         try {
           const channel = await resolveChannelId();
-          await slack("conversations.join", { channel }).catch(() => null);
+          let joinErr: string | null = null;
+          try { await slack("conversations.join", { channel }); }
+          catch (e: any) { joinErr = e.message ?? String(e); }
           const posted: string[] = [];
           for (const text of INCIDENTS) {
             const r = await slack("chat.postMessage", { channel, text });
             posted.push(r.ts);
           }
-          return new Response(JSON.stringify({ ok: true, channel, posted }), {
+          return new Response(JSON.stringify({ ok: true, channel, joinErr, posted }), {
             headers: { "content-type": "application/json" },
           });
         } catch (e: any) {

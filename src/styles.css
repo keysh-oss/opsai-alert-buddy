@@ -37,11 +37,11 @@
 }
 
 :root {
-  --radius: 0.375rem;
-  --background: oklch(0.15 0.02 250);
-  --foreground: oklch(0.95 0.01 200);
-  --panel: oklch(0.19 0.025 250);
-  --card: oklch(0.21 0.025 250);
+  --radius: 1.25rem;
+  --background: oklch(0.14 0.005 260);
+  --foreground: oklch(0.97 0.005 240);
+  --panel: oklch(0.19 0.006 260);
+  --card: oklch(0.22 0.006 260);
   --card-foreground: oklch(0.95 0.01 200);
   --popover: oklch(0.19 0.025 250);
   --popover-foreground: oklch(0.95 0.01 200);
@@ -76,11 +76,7 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
-    font-family: var(--font-mono);
-    background-image:
-      linear-gradient(var(--grid) 1px, transparent 1px),
-      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-    background-size: 40px 40px;
+    font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
   }
 }
 
@@ -93,10 +89,9 @@
 }
 
 @utility panel {
-  background: color-mix(in oklab, var(--color-panel) 92%, transparent);
-  border: 1px solid var(--color-border);
+  background: color-mix(in oklab, var(--color-panel) 96%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-border) 60%, transparent);
   border-radius: var(--radius);
-  backdrop-filter: blur(6px);
 }
 
 @keyframes pulse-crit {

@@ -1,25 +1,24 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-const GATEWAY = "https://connector-gateway.lovable.dev/slack/api";
+const GATEWAY = "https://slack.com/api";
 const CHANNEL_NAME = "incidence-war-room";
 const FALLBACK_CHANNEL_ID = "C0BFLJDR21Y";
 
 async function slack(method: string, params: Record<string, string> = {}) {
-  const lovableKey = process.env.LOVABLE_API_KEY;
   const slackKey = process.env.SLACK_API_KEY;
-  if (!lovableKey || !slackKey) throw new Error("Slack connection not configured");
-  const qs = new URLSearchParams(params).toString();
-  const res = await fetch(`${GATEWAY}/${method}${qs ? `?${qs}` : ""}`, {
+  if (!slackKey) throw new Error("Slack connection not configured");
+  const res = await fetch(`${GATEWAY}/${method}`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${lovableKey}`,
-      "X-Connection-Api-Key": slackKey,
+      Authorization: `Bearer ${slackKey}`,
+      "Content-Type": "application/x-www-form-urlencoded",
     },
+    body: new URLSearchParams(params).toString(),
   });
   const body = await res.text();
   let data: any;
   try { data = JSON.parse(body); } catch { throw new Error(`Slack ${method} non-JSON: ${body.slice(0,200)}`); }
-  if (!res.ok || !data.ok) throw new Error(`Slack ${method} failed: ${data.error ?? res.status}`);
+  if (!res.ok || !data.ok) throw new Error(`Slack ${method} failed: ${data.error ?? data.message ?? res.status}`);
   return data;
 }
 

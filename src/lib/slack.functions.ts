@@ -1,13 +1,20 @@
 import { createServerFn } from "@tanstack/react-start";
+import { config } from "dotenv";
 import type { Incident } from "./mock-data";
 
-const GATEWAY = "https://connector-gateway.lovable.dev/slack/api";
-const CHANNEL_NAME = "incidence-war-room";
+config();
+
+const GATEWAY = "https://slack.com/api";
+export const DEFAULT_SLACK_CHANNEL_NAME = "iwr-1";
 // Fallback channel actually present in the workspace (previously named "new-channel")
-const FALLBACK_CHANNEL_ID = "C0BFLJDR21Y";
+export const DEFAULT_SLACK_CHANNEL_ID = "C0BFLJDR21Y";
+export const SLACK_WORKSPACE_URL = `https://app.slack.com/client/T0BFJHV9P8W/${DEFAULT_SLACK_CHANNEL_ID}`;
+const CHANNEL_NAME = process.env.SLACK_CHANNEL_NAME ?? DEFAULT_SLACK_CHANNEL_NAME;
+const FALLBACK_CHANNEL_ID = process.env.SLACK_CHANNEL_ID ?? DEFAULT_SLACK_CHANNEL_ID;
 
 interface SlackMessage {
   ts: string;
+  thread_ts?: string;
   user?: string;
   bot_id?: string;
   username?: string;
@@ -16,28 +23,31 @@ interface SlackMessage {
 }
 
 async function slack(method: string, params: Record<string, string> = {}) {
-  const lovableKey = process.env.LOVABLE_API_KEY;
   const slackKey = process.env.SLACK_API_KEY;
-  if (!lovableKey || !slackKey) {
-    throw new Error("Slack connection not configured");
+  if (!slackKey) {
+    throw new Error("Slack connection not configured. Add SLACK_API_KEY to the .env file.");
   }
-  const qs = new URLSearchParams(params).toString();
-  const res = await fetch(`${GATEWAY}/${method}${qs ? `?${qs}` : ""}`, {
+
+  const body = new URLSearchParams(params).toString();
+  const res = await fetch(`${GATEWAY}/${method}`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${lovableKey}`,
-      "X-Connection-Api-Key": slackKey,
+      Authorization: `Bearer ${slackKey}`,
+      "Content-Type": "application/x-www-form-urlencoded",
     },
+    body,
   });
-  const body = await res.text();
+
+  const text = await res.text();
   let data: any;
   try {
-    data = JSON.parse(body);
+    data = JSON.parse(text);
   } catch {
     throw new Error(`Slack ${method} returned non-JSON (HTTP ${res.status})`);
   }
+
   if (!res.ok || !data.ok) {
-    throw new Error(`Slack ${method} failed: ${data.error ?? res.status}`);
+    throw new Error(`Slack ${method} failed: ${data.error ?? data.message ?? res.status}`);
   }
   return data;
 }
@@ -74,13 +84,48 @@ function detectSeverity(text: string): "P1" | "P2" | "P3" {
 
 function detectStatus(text: string): "open" | "investigating" | "resolved" {
   const t = text.toLowerCase();
-  if (t.includes("resolved") || t.includes("closed") || t.includes("mitigated")) return "resolved";
-  if (t.includes("investigating") || t.includes("ack")) return "investigating";
+  // Check for resolved status indicators
+  if (
+    t.includes("resolved") || 
+    t.includes("closed") || 
+    t.includes("mitigated") ||
+    t.includes("fixed") ||
+    t.includes("completed") ||
+    t.includes("done") ||
+    t.includes("reverted") ||
+    t.includes("rolled back") ||
+    t.includes("all clear") ||
+    t.includes("back to normal") ||
+    t.includes("incident closed") ||
+    t.includes("✅") ||
+    t.includes("✓") ||
+    t.includes("status: resolved") ||
+    t.includes("status: closed")
+  ) {
+    return "resolved";
+  }
+  // Check for investigating status
+  if (
+    t.includes("investigating") || 
+    t.includes("ack") ||
+    t.includes("acknowledged") ||
+    t.includes("in progress") ||
+    t.includes("assigned") ||
+    t.includes("looking into") ||
+    t.includes("working on")
+  ) {
+    return "investigating";
+  }
   return "open";
 }
 
 function firstLine(text: string) {
   return text.split("\n")[0].replace(/[*_`>]/g, "").trim().slice(0, 140) || "(no title)";
+}
+
+function isIncidentMessage(text: string) {
+  const normalized = text.toLowerCase();
+  return /\bincidence\b/i.test(normalized) || /\bincident\b/i.test(normalized) || /\bissue\b/i.test(normalized) || /\balert\b/i.test(normalized) || /\bdegradation\b/i.test(normalized) || /\boutage\b/i.test(normalized) || /\bseveri(?:ty|t[yi])\b/i.test(normalized);
 }
 
 function formatTs(ts: string) {
@@ -93,43 +138,6 @@ function shortTs(ts: string) {
   return d.toISOString().slice(11, 16);
 }
 
-const SEEDED: Incident[] = [
-  {
-    id: "SIAS-13307",
-    title: "Verizon 2 | 3 | 10 RADIUS Signaling Degradation",
-    severity: "P2",
-    status: "resolved",
-    channel: "#incidence-war-room",
-    reporter: "@noc-bot",
-    openedAt: "2026-07-07 08:12 UTC",
-    summary:
-      "Carrier: Verizon · Fault Type: RADIUS · Asavie Fault: External · Downtime: 1450m · APN: eaaa.asavieii.vzwentp, eaaa.asavietw.vzwentp & eaaa.asfiveg.vzwentp · Customer Impacted: multiple · Incident Category: Network. Resolution: Verizon implemented a rollback to a bad configuration on the Branchburg/Wall vExGW pair.",
-    timeline: [
-      { ts: "08:12", by: "noc-bot", text: "RADIUS signaling degradation detected on Verizon 2 | 3 | 10." },
-      { ts: "08:24", by: "on-call", text: "Ack. Engaged Verizon NOC — fault appears external." },
-      { ts: "09:05", by: "verizon", text: "Confirmed bad configuration on Branchburg/Wall vExGW pair." },
-      { ts: "32:22", by: "verizon", text: "Rollback complete. Signaling restored. Closed. Jira: SIAS-13307" },
-    ],
-  },
-  {
-    id: "LBTY-RADIUS",
-    title: "Loss of Radius traffic for Liberty APN",
-    severity: "P1",
-    status: "resolved",
-    channel: "#incidence-war-room",
-    reporter: "@aaa-monitor",
-    openedAt: "2026-07-06 22:40 UTC",
-    summary:
-      "Carrier: Liberty · Fault Type: RADIUS · Asavie Fault: Internal · Downtime: 170m · APN: secure · Customer Impacted: Multiple · Incident Category: Network. Resolution: Newly deployed Liberty 5G SA AAAs had incorrect IPs which interfered with live AAAs. Change was rolled back.",
-    timeline: [
-      { ts: "22:40", by: "aaa-monitor", text: "Radius traffic loss on Liberty 'secure' APN." },
-      { ts: "22:48", by: "on-call", text: "Ack. Investigating recent 5G SA AAA deployment." },
-      { ts: "23:15", by: "netops", text: "IP conflict identified with live AAAs. Preparing rollback." },
-      { ts: "01:30", by: "netops", text: "Rollback complete. Radius traffic restored. Closed." },
-    ],
-  },
-];
-
 export const getSlackIncidents = createServerFn({ method: "GET" }).handler(
   async (): Promise<{ incidents: Incident[]; channel: string; error?: string }> => {
     try {
@@ -141,41 +149,68 @@ export const getSlackIncidents = createServerFn({ method: "GET" }).handler(
 
       const history = await slack("conversations.history", {
         channel: channelId,
-        limit: "50",
+        limit: "200",
       });
 
       const messages: SlackMessage[] = (history.messages ?? []).filter(
-        (m: SlackMessage) => !m.subtype && m.text?.trim(),
+        (m: SlackMessage) => !m.subtype && m.text?.trim() && isIncidentMessage(m.text),
       );
 
-      const slackIncidents: Incident[] = messages.slice(0, 10).map((m) => {
-        const severity = detectSeverity(m.text);
-        const status = detectStatus(m.text);
-        return {
-          id: `SLK-${m.ts.replace(".", "").slice(-6)}`,
-          title: firstLine(m.text),
-          severity,
-          status,
-          channel: `#${channelName}`,
-          reporter: m.username ? `@${m.username}` : m.bot_id ? "@bot" : m.user ? `<@${m.user}>` : "@unknown",
-          openedAt: formatTs(m.ts),
-          summary: m.text.slice(0, 500),
-          timeline: [
+      const slackIncidents: Incident[] = await Promise.all(
+        messages.map(async (m) => {
+          const severity = detectSeverity(m.text);
+          let status = detectStatus(m.text);
+          let timeline: { ts: string; text: string; by: string }[] = [
             { ts: shortTs(m.ts), by: m.username ?? m.user ?? "slack", text: m.text.slice(0, 200) },
-          ],
-        };
-      });
+          ];
 
-      // Merge seeded incidents (avoid duplicates by title)
-      const seen = new Set(slackIncidents.map((i) => i.title.toLowerCase()));
-      const merged = [
-        ...slackIncidents,
-        ...SEEDED.filter((s) => !seen.has(s.title.toLowerCase())),
-      ];
+          // Check thread replies for status updates
+          if (m.thread_ts) {
+            try {
+              const thread = await slack("conversations.replies", {
+                channel: channelId,
+                ts: m.thread_ts,
+                limit: "100",
+              });
+              const replies = thread.messages ?? [];
+              
+              // Look through replies for status updates
+              for (const reply of replies) {
+                if (reply.text && isIncidentMessage(reply.text)) {
+                  const replyStatus = detectStatus(reply.text);
+                  if (replyStatus !== "open") {
+                    status = replyStatus;
+                  }
+                  timeline.push({
+                    ts: shortTs(reply.ts),
+                    by: reply.username ?? reply.user ?? "slack",
+                    text: reply.text.slice(0, 200),
+                  });
+                }
+              }
+            } catch (e) {
+              // Continue if thread fetch fails
+            }
+          }
 
-      return { incidents: merged, channel: `#${channelName}` };
+          const isIwr1 = /iwr-?1|incident war room|war-room/i.test(m.text);
+          return {
+            id: `SLK-${m.ts.replace(".", "").slice(-6)}`,
+            title: `${isIwr1 ? "[IWR-1] " : ""}${firstLine(m.text)}`,
+            severity,
+            status,
+            channel: `#${channelName}`,
+            reporter: m.username ? `@${m.username}` : m.bot_id ? "@bot" : m.user ? `<@${m.user}>` : "@unknown",
+            openedAt: formatTs(m.ts),
+            summary: m.text.slice(0, 500),
+            timeline,
+          };
+        })
+      );
+
+      return { incidents: slackIncidents, channel: `#${channelName}` };
     } catch (e: any) {
-      return { incidents: SEEDED, channel: `#${CHANNEL_NAME}`, error: e.message ?? String(e) };
+      return { incidents: [], channel: `#${CHANNEL_NAME}`, error: e.message ?? String(e) };
     }
   },
 );

@@ -9,9 +9,16 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as IncidentDetailsRouteImport } from './routes/incident-details'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiPublicSeedIncidentsRouteImport } from './routes/api/public/seed-incidents'
+import { Route as ApiPublicCreateAlarmIncidentRouteImport } from './routes/api/public/create-alarm-incident'
 
+const IncidentDetailsRoute = IncidentDetailsRouteImport.update({
+  id: '/incident-details',
+  path: '/incident-details',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -22,35 +29,69 @@ const ApiPublicSeedIncidentsRoute = ApiPublicSeedIncidentsRouteImport.update({
   path: '/api/public/seed-incidents',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicCreateAlarmIncidentRoute =
+  ApiPublicCreateAlarmIncidentRouteImport.update({
+    id: '/api/public/create-alarm-incident',
+    path: '/api/public/create-alarm-incident',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/incident-details': typeof IncidentDetailsRoute
+  '/api/public/create-alarm-incident': typeof ApiPublicCreateAlarmIncidentRoute
   '/api/public/seed-incidents': typeof ApiPublicSeedIncidentsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/incident-details': typeof IncidentDetailsRoute
+  '/api/public/create-alarm-incident': typeof ApiPublicCreateAlarmIncidentRoute
   '/api/public/seed-incidents': typeof ApiPublicSeedIncidentsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/incident-details': typeof IncidentDetailsRoute
+  '/api/public/create-alarm-incident': typeof ApiPublicCreateAlarmIncidentRoute
   '/api/public/seed-incidents': typeof ApiPublicSeedIncidentsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/public/seed-incidents'
+  fullPaths:
+    | '/'
+    | '/incident-details'
+    | '/api/public/create-alarm-incident'
+    | '/api/public/seed-incidents'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/public/seed-incidents'
-  id: '__root__' | '/' | '/api/public/seed-incidents'
+  to:
+    | '/'
+    | '/incident-details'
+    | '/api/public/create-alarm-incident'
+    | '/api/public/seed-incidents'
+  id:
+    | '__root__'
+    | '/'
+    | '/incident-details'
+    | '/api/public/create-alarm-incident'
+    | '/api/public/seed-incidents'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  IncidentDetailsRoute: typeof IncidentDetailsRoute
+  ApiPublicCreateAlarmIncidentRoute: typeof ApiPublicCreateAlarmIncidentRoute
   ApiPublicSeedIncidentsRoute: typeof ApiPublicSeedIncidentsRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/incident-details': {
+      id: '/incident-details'
+      path: '/incident-details'
+      fullPath: '/incident-details'
+      preLoaderRoute: typeof IncidentDetailsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -65,13 +106,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicSeedIncidentsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/create-alarm-incident': {
+      id: '/api/public/create-alarm-incident'
+      path: '/api/public/create-alarm-incident'
+      fullPath: '/api/public/create-alarm-incident'
+      preLoaderRoute: typeof ApiPublicCreateAlarmIncidentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  IncidentDetailsRoute: IncidentDetailsRoute,
+  ApiPublicCreateAlarmIncidentRoute: ApiPublicCreateAlarmIncidentRoute,
   ApiPublicSeedIncidentsRoute: ApiPublicSeedIncidentsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}

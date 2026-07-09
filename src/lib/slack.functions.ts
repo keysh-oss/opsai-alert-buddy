@@ -1,16 +1,21 @@
 import { createServerFn } from "@tanstack/react-start";
-import { config } from "dotenv";
 import type { Incident } from "./mock-data";
+import { INCIDENT_START_TS } from "./incident-start";
 
-config();
+if (typeof window === "undefined") {
+  const { config } = await import("dotenv");
+  config();
+}
 
 const GATEWAY = "https://slack.com/api";
-export const DEFAULT_SLACK_CHANNEL_NAME = "iwr-1";
+export const DEFAULT_SLACK_CHANNEL_NAME = process.env.SLACK_IWR_CHANNEL_NAME ?? "iwr-1";
 // Fallback channel actually present in the workspace (previously named "new-channel")
 export const DEFAULT_SLACK_CHANNEL_ID = "C0BFLJDR21Y";
 export const SLACK_WORKSPACE_URL = `https://app.slack.com/client/T0BFJHV9P8W/${DEFAULT_SLACK_CHANNEL_ID}`;
-const CHANNEL_NAME = process.env.SLACK_CHANNEL_NAME ?? DEFAULT_SLACK_CHANNEL_NAME;
-const FALLBACK_CHANNEL_ID = process.env.SLACK_CHANNEL_ID ?? DEFAULT_SLACK_CHANNEL_ID;
+const CHANNEL_NAME = typeof process !== "undefined" ? process.env.SLACK_CHANNEL_NAME ?? process.env.SLACK_IWR_CHANNEL_NAME ?? DEFAULT_SLACK_CHANNEL_NAME : DEFAULT_SLACK_CHANNEL_NAME;
+const FALLBACK_CHANNEL_ID = typeof process !== "undefined" ? process.env.SLACK_CHANNEL_ID ?? DEFAULT_SLACK_CHANNEL_ID : DEFAULT_SLACK_CHANNEL_ID;
+const RECENT_INCIDENT_WINDOW_MS =
+  (Number(typeof process !== "undefined" ? process.env.SLACK_RECENT_INCIDENT_WINDOW_MINUTES : "60") || 60) * 60 * 1000;
 
 interface SlackMessage {
   ts: string;
@@ -22,8 +27,16 @@ interface SlackMessage {
   subtype?: string;
 }
 
+function slackScopeMessage(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  if (message.toLowerCase().includes("missing_scope")) {
+    return "Slack token is missing required scopes. Use a Slack bot token with conversations:read, channels:read, groups:read, channels:history, groups:history, chat:write, and channels:join permissions.";
+  }
+  return message;
+}
+
 async function slack(method: string, params: Record<string, string> = {}) {
-  const slackKey = process.env.SLACK_API_KEY;
+  const slackKey = typeof process !== "undefined" ? process.env.SLACK_API_KEY : undefined;
   if (!slackKey) {
     throw new Error("Slack connection not configured. Add SLACK_API_KEY to the .env file.");
   }
@@ -56,20 +69,28 @@ async function resolveChannelId(): Promise<string> {
   let cursor = "";
   const target = CHANNEL_NAME.toLowerCase();
   do {
-    const page = await slack("conversations.list", {
-      limit: "200",
-      types: "public_channel,private_channel",
-      ...(cursor ? { cursor } : {}),
-    });
-    for (const c of page.channels ?? []) {
-      if (
-        c.name?.toLowerCase() === target ||
-        (c.previous_names ?? []).some((n: string) => n.toLowerCase() === target)
-      ) {
-        return c.id;
+    try {
+      const page = await slack("conversations.list", {
+        limit: "200",
+        types: "public_channel,private_channel",
+        ...(cursor ? { cursor } : {}),
+      });
+      for (const c of page.channels ?? []) {
+        if (
+          c.name?.toLowerCase() === target ||
+          (c.previous_names ?? []).some((n: string) => n.toLowerCase() === target)
+        ) {
+          return c.id;
+        }
       }
+      cursor = page.response_metadata?.next_cursor ?? "";
+    } catch (error) {
+      const message = slackScopeMessage(error);
+      if (message.toLowerCase().includes("missing_scope")) {
+        return FALLBACK_CHANNEL_ID;
+      }
+      throw error;
     }
-    cursor = page.response_metadata?.next_cursor ?? "";
   } while (cursor);
   return FALLBACK_CHANNEL_ID;
 }
@@ -152,9 +173,14 @@ export const getSlackIncidents = createServerFn({ method: "GET" }).handler(
         limit: "200",
       });
 
-      const messages: SlackMessage[] = (history.messages ?? []).filter(
-        (m: SlackMessage) => !m.subtype && m.text?.trim() && isIncidentMessage(m.text),
-      );
+      const messages: SlackMessage[] = (history.messages ?? []).filter((m: SlackMessage) => {
+        if (!m.subtype && m.text?.trim() && isIncidentMessage(m.text)) {
+          const createdAtMs = Number(m.ts.split(".")[0]) * 1000;
+          const createdAfterStart = Number(m.ts.split(".")[0]) >= Number(INCIDENT_START_TS);
+          return createdAfterStart && Date.now() - createdAtMs <= RECENT_INCIDENT_WINDOW_MS;
+        }
+        return false;
+      });
 
       const slackIncidents: Incident[] = await Promise.all(
         messages.map(async (m) => {
@@ -210,7 +236,7 @@ export const getSlackIncidents = createServerFn({ method: "GET" }).handler(
 
       return { incidents: slackIncidents, channel: `#${channelName}` };
     } catch (e: any) {
-      return { incidents: [], channel: `#${CHANNEL_NAME}`, error: e.message ?? String(e) };
+      return { incidents: [], channel: `#${CHANNEL_NAME}`, error: slackScopeMessage(e) || e.message || String(e) };
     }
   },
 );

@@ -9,7 +9,7 @@ import { RunbookModal } from "@/components/dashboard/RunbookModal";
 const incidentsQuery = queryOptions({
   queryKey: ["slack-incidents"],
   queryFn: () => getSlackIncidents(),
-  refetchInterval: 30000,
+  refetchInterval: 10000,
 });
 
 const sevColor = {

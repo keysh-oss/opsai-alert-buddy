@@ -95,7 +95,9 @@ async function hasMatchingIncidentInIwrChannel(iwrChannelId: string, alarmTimest
 
     return messages.some((message: any) => {
       const text = (message.text ?? "").toLowerCase();
-      return text.includes(fingerprint) || text.includes(normalizedAlarm);
+      const isSameTimestamp = text.includes(fingerprint);
+      const isSameAlarmBody = text.includes(normalizedAlarm) && text.includes("alarm details") && text.includes("alarm timestamp");
+      return isSameTimestamp || isSameAlarmBody;
     });
   } catch {
     return false;
@@ -128,22 +130,16 @@ export async function createIncidentFromAlarmChannel(options: { sinceTs?: string
   });
 
   const messages = history.messages ?? [];
-
-  for (const msg of messages) {
+  const newestRelevantAlarm = messages.find((msg: any) => {
     const text = (msg.text ?? "").toLowerCase();
-    const alarmText = extractAlarmText(msg);
     const timestamp = msg.ts ?? "0";
-
-    if (parseSlackTs(timestamp) <= parseSlackTs(startTs)) {
-      continue;
-    }
 
     const isCriticalAlarm =
       Boolean(msg.text) &&
       (text.includes("critical") || text.includes("p1") || text.includes("sev1") || text.includes("alert"));
 
     if (!isCriticalAlarm) {
-      continue;
+      return false;
     }
 
     const isRelevantAlarm =
@@ -156,22 +152,36 @@ export async function createIncidentFromAlarmChannel(options: { sinceTs?: string
       text.includes("apn");
 
     if (!isRelevantAlarm) {
-      continue;
+      return false;
     }
 
-    const alreadyPosted = await hasMatchingIncidentInIwrChannel(iwr1ChannelId, timestamp, alarmText);
-    if (alreadyPosted) {
-      return {
-        ok: true,
-        message: "Duplicate incident already exists in the IWR channel",
-        alarm_details: {
-          original_alarm: alarmText.slice(0, 200),
-          timestamp,
-        },
-      };
-    }
+    return parseSlackTs(timestamp) > parseSlackTs(startTs);
+  });
 
-    const incidentMessage = `🚨 **P1 - CRITICAL Alarm - IWR-1**
+  if (!newestRelevantAlarm) {
+    return {
+      ok: false,
+      message: "No CRITICAL alarm found in the monitored channel",
+      error: "No CRITICAL alarm found in the monitored channel",
+    };
+  }
+
+  const alarmText = extractAlarmText(newestRelevantAlarm);
+  const timestamp = newestRelevantAlarm.ts ?? "0";
+  const alreadyPosted = await hasMatchingIncidentInIwrChannel(iwr1ChannelId, timestamp, alarmText);
+
+  if (alreadyPosted) {
+    return {
+      ok: true,
+      message: "Duplicate incident already exists in the IWR channel",
+      alarm_details: {
+        original_alarm: alarmText.slice(0, 200),
+        timestamp,
+      },
+    };
+  }
+
+  const incidentMessage = `🚨 **P1 - CRITICAL Alarm - IWR-1**
 *Severity:* P1 (Critical)
 *Status:* Investigating
 *Description:* A critical alarm was detected in the monitored Slack channel and escalated to the IWR channel.
@@ -189,27 +199,20 @@ ${alarmText}
 
 Incident created from ${ALARM_CHANNEL} -> ${IWR1_CHANNEL}`;
 
-    const result = await slack("chat.postMessage", {
-      channel: iwr1ChannelId,
-      text: incidentMessage,
-    });
-
-    return {
-      ok: true,
-      message: "Critical incident created successfully",
-      ts: result.ts,
-      channel: IWR1_CHANNEL,
-      alarm_details: {
-        original_alarm: alarmText.slice(0, 200),
-        timestamp,
-      },
-    };
-  }
+  const result = await slack("chat.postMessage", {
+    channel: iwr1ChannelId,
+    text: incidentMessage,
+  });
 
   return {
-    ok: false,
-    message: "No CRITICAL alarm found in the monitored channel",
-    error: "No CRITICAL alarm found in the monitored channel",
+    ok: true,
+    message: "Critical incident created successfully",
+    ts: result.ts,
+    channel: IWR1_CHANNEL,
+    alarm_details: {
+      original_alarm: alarmText.slice(0, 200),
+      timestamp,
+    },
   };
 }
 

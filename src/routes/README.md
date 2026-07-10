@@ -19,3 +19,6 @@ is `src/routes/__root.tsx`.
 | `__root.tsx` | app shell — wraps every page; preserve `<Outlet />` |
 
 `routeTree.gen.ts` is auto-generated. Don't edit it by hand.
+
+cd /Users/keysh/Downloads/opsai-buddy/opsai-alert-buddy
+nohup npm run dev -- --host 127.0.0.1 --port 8888 > /tmp/opsai-dev.log 2>&1 &

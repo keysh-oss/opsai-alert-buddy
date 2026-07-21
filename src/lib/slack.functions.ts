@@ -9,11 +9,10 @@ if (typeof window === "undefined") {
 
 const GATEWAY = "https://slack.com/api";
 export const DEFAULT_SLACK_CHANNEL_NAME = process.env.SLACK_IWR_CHANNEL_NAME ?? "iwr-1";
-// Fallback channel actually present in the workspace (previously named "new-channel")
-export const DEFAULT_SLACK_CHANNEL_ID = "C0BFLJDR21Y";
-export const SLACK_WORKSPACE_URL = `https://app.slack.com/client/T0BFJHV9P8W/${DEFAULT_SLACK_CHANNEL_ID}`;
-const CHANNEL_NAME = typeof process !== "undefined" ? process.env.SLACK_CHANNEL_NAME ?? process.env.SLACK_IWR_CHANNEL_NAME ?? DEFAULT_SLACK_CHANNEL_NAME : DEFAULT_SLACK_CHANNEL_NAME;
-const FALLBACK_CHANNEL_ID = typeof process !== "undefined" ? process.env.SLACK_CHANNEL_ID ?? DEFAULT_SLACK_CHANNEL_ID : DEFAULT_SLACK_CHANNEL_ID;
+export const DEFAULT_SLACK_CHANNEL_ID = process.env.SLACK_IWR_CHANNEL_ID ?? "";
+export const SLACK_WORKSPACE_URL = process.env.SLACK_WORKSPACE_URL ?? `https://app.slack.com/client`;
+const CHANNEL_NAME = typeof process !== "undefined" ? process.env.SLACK_IWR_CHANNEL_NAME ?? DEFAULT_SLACK_CHANNEL_NAME : DEFAULT_SLACK_CHANNEL_NAME;
+const FALLBACK_CHANNEL_ID = typeof process !== "undefined" ? process.env.SLACK_IWR_CHANNEL_ID ?? "" : "";
 const RECENT_INCIDENT_WINDOW_MS =
   (Number(typeof process !== "undefined" ? process.env.SLACK_RECENT_INCIDENT_WINDOW_MINUTES : "60") || 60) * 60 * 1000;
 
@@ -174,7 +173,7 @@ export const getSlackIncidents = createServerFn({ method: "GET" }).handler(
       });
 
       const messages: SlackMessage[] = (history.messages ?? []).filter((m: SlackMessage) => {
-        if (!m.subtype && m.text?.trim() && isIncidentMessage(m.text)) {
+        if (m.text?.trim() && isIncidentMessage(m.text)) {
           const createdAtMs = Number(m.ts.split(".")[0]) * 1000;
           const createdAfterStart = Number(m.ts.split(".")[0]) >= Number(INCIDENT_START_TS);
           return createdAfterStart && Date.now() - createdAtMs <= RECENT_INCIDENT_WINDOW_MS;

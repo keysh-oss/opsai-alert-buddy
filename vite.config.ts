@@ -5,11 +5,28 @@
 //     error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import type { Plugin } from "vite";
+import { config } from "dotenv";
+
+function alarmMonitorPlugin(): Plugin {
+  return {
+    name: "alarm-monitor",
+    configureServer() {
+      config(); // load .env
+      import("./src/lib/alarm-monitor").catch((e) =>
+        console.error("[alarm-monitor] failed to start:", e)
+      );
+    },
+  };
+}
 
 export default defineConfig({
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
     server: { entry: "server" },
+  },
+  vite: {
+    plugins: [alarmMonitorPlugin()],
   },
 });

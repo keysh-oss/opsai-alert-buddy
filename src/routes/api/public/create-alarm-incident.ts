@@ -4,8 +4,9 @@ import { INCIDENT_START_TS } from "@/lib/incident-start";
 const GATEWAY = "https://slack.com/api";
 const ALARM_CHANNEL = process.env.SLACK_ALARM_CHANNEL_NAME ?? "ops-de-apac-alarms-dummy";
 const IWR1_CHANNEL = process.env.SLACK_IWR_CHANNEL_NAME ?? "iwr-1";
-const ALARM_CHANNEL_ID = process.env.SLACK_ALARM_CHANNEL_ID ?? "C0BG2PP9E6M";
-const IWR1_CHANNEL_ID = process.env.SLACK_IWR_CHANNEL_ID ?? "C0BFLJDR21Y";
+// Only use explicit IDs from env — never fall back to hardcoded values that may belong to a different workspace
+const ALARM_CHANNEL_ID = process.env.SLACK_ALARM_CHANNEL_ID ?? "";
+const IWR1_CHANNEL_ID = process.env.SLACK_IWR_CHANNEL_ID ?? "";
 
 async function slack(method: string, params: Record<string, string> = {}) {
   const slackKey = process.env.SLACK_API_KEY;
@@ -73,7 +74,29 @@ async function resolveChannelId(channelName: string): Promise<string> {
 }
 
 function extractAlarmText(message: any): string {
-  return (message?.text ?? message?.attachments?.[0]?.fallback ?? "No alarm details available").toString();
+  if (message?.text?.trim()) return message.text;
+
+  // Grafana unified alerts use Block Kit — pull text out of section blocks
+  if (Array.isArray(message?.blocks)) {
+    const parts: string[] = [];
+    for (const block of message.blocks) {
+      if (block?.text?.text) parts.push(block.text.text);
+      if (Array.isArray(block?.fields)) {
+        for (const f of block.fields) {
+          if (f?.text) parts.push(f.text);
+        }
+      }
+    }
+    if (parts.length) return parts.join("\n");
+  }
+
+  // Legacy Grafana alerts use attachments
+  const att = message?.attachments?.[0];
+  if (att) {
+    return [att.title, att.text, att.fallback].filter(Boolean).join("\n") || "No alarm details available";
+  }
+
+  return "No alarm details available";
 }
 
 function parseSlackTs(value?: string): number {
@@ -82,22 +105,16 @@ function parseSlackTs(value?: string): number {
   return Number(seconds || 0);
 }
 
-async function hasMatchingIncidentInIwrChannel(iwrChannelId: string, alarmTimestamp: string, alarmText: string): Promise<boolean> {
+async function hasMatchingIncidentInIwrChannel(iwrChannelId: string, alarmTimestamp: string): Promise<boolean> {
   try {
     const history = await slack("conversations.history", {
       channel: iwrChannelId,
       limit: "20",
     });
 
-    const messages = history.messages ?? [];
-    const fingerprint = alarmTimestamp;
-    const normalizedAlarm = alarmText.slice(0, 120).toLowerCase();
-
-    return messages.some((message: any) => {
+    return (history.messages ?? []).some((message: any) => {
       const text = (message.text ?? "").toLowerCase();
-      const isSameTimestamp = text.includes(fingerprint);
-      const isSameAlarmBody = text.includes(normalizedAlarm) && text.includes("alarm details") && text.includes("alarm timestamp");
-      return isSameTimestamp || isSameAlarmBody;
+      return text.includes(alarmTimestamp);
     });
   } catch {
     return false;
@@ -117,7 +134,9 @@ export interface IncidentCreationResult {
 }
 
 export async function createIncidentFromAlarmChannel(options: { sinceTs?: string | null } = {}): Promise<IncidentCreationResult> {
-  const startTs = options.sinceTs ?? INCIDENT_START_TS;
+  // Default to 24 hours ago so alerts sent before the server started are still picked up
+  const oneDayAgoTs = String(Math.floor(Date.now() / 1000) - 86400);
+  const startTs = options.sinceTs ?? oneDayAgoTs;
   const alarmChannelId = ALARM_CHANNEL_ID || (await resolveChannelId(ALARM_CHANNEL));
   const iwr1ChannelId = IWR1_CHANNEL_ID || (await resolveChannelId(IWR1_CHANNEL));
 
@@ -130,31 +149,19 @@ export async function createIncidentFromAlarmChannel(options: { sinceTs?: string
   });
 
   const messages = history.messages ?? [];
+  console.log(`[alarm-monitor] channel=${alarmChannelId} total_messages=${messages.length} startTs=${startTs}`);
+
+  messages.slice(0, 5).forEach((msg: any, i: number) => {
+    const ts = msg.ts ?? "0";
+    const age = parseSlackTs(ts) - parseSlackTs(startTs);
+    console.log(`[alarm-monitor] msg[${i}] ts=${ts} age_vs_start=${age}s subtype=${msg.subtype ?? "none"} has_text=${Boolean(msg.text?.trim())} has_blocks=${Boolean(msg.blocks?.length)} has_attachments=${Boolean(msg.attachments?.length)} text_preview="${(msg.text ?? "").slice(0, 80)}"`);
+  });
+
   const newestRelevantAlarm = messages.find((msg: any) => {
-    const text = (msg.text ?? "").toLowerCase();
     const timestamp = msg.ts ?? "0";
-
-    const isCriticalAlarm =
-      Boolean(msg.text) &&
-      (text.includes("critical") || text.includes("p1") || text.includes("sev1") || text.includes("alert"));
-
-    if (!isCriticalAlarm) {
-      return false;
-    }
-
-    const isRelevantAlarm =
-      text.includes("bgp") ||
-      text.includes("peer") ||
-      text.includes("router") ||
-      text.includes("network") ||
-      text.includes("routing") ||
-      text.includes("radius") ||
-      text.includes("apn");
-
-    if (!isRelevantAlarm) {
-      return false;
-    }
-
+    // Accept plain text, Block Kit (blocks), or legacy attachment messages
+    const hasContent = Boolean(msg.text?.trim() || msg.blocks?.length || msg.attachments?.length);
+    if (!hasContent) return false;
     return parseSlackTs(timestamp) > parseSlackTs(startTs);
   });
 
@@ -168,7 +175,7 @@ export async function createIncidentFromAlarmChannel(options: { sinceTs?: string
 
   const alarmText = extractAlarmText(newestRelevantAlarm);
   const timestamp = newestRelevantAlarm.ts ?? "0";
-  const alreadyPosted = await hasMatchingIncidentInIwrChannel(iwr1ChannelId, timestamp, alarmText);
+  const alreadyPosted = await hasMatchingIncidentInIwrChannel(iwr1ChannelId, timestamp);
 
   if (alreadyPosted) {
     return {

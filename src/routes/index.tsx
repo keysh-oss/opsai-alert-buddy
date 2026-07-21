@@ -25,7 +25,7 @@ import { getSlackIncidents, SLACK_WORKSPACE_URL } from "@/lib/slack.functions";
 const incidentsQuery = queryOptions({
   queryKey: ["slack-incidents"],
   queryFn: () => getSlackIncidents(),
-  refetchInterval: 30000,
+  refetchInterval: 10000,
 });
 
 export const Route = createFileRoute("/")({
@@ -96,7 +96,7 @@ const runbookSteps = [
 ];
 
 function Dashboard() {
-  const [now, setNow] = useState(new Date());
+  const [now, setNow] = useState<Date | null>(null);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [seen, setSeen] = useState<Set<string>>(new Set());
   const [isCreatingIncident, setIsCreatingIncident] = useState(false);
@@ -108,6 +108,7 @@ function Dashboard() {
   const channelLabel = data.channel;
 
   useEffect(() => {
+    setNow(new Date());
     const i = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(i);
   }, []);
@@ -169,10 +170,12 @@ function Dashboard() {
     return new Date();
   };
 
+  const referenceTime = now ?? new Date();
+
   // Check if incident is within past 15 days
   const isWithin15Days = (dateStr: string): boolean => {
     const incidentDate = parseIncidentDate(dateStr);
-    const daysDiff = (now.getTime() - incidentDate.getTime()) / (1000 * 60 * 60 * 24);
+    const daysDiff = (referenceTime.getTime() - incidentDate.getTime()) / (1000 * 60 * 60 * 24);
     return daysDiff >= 0 && daysDiff <= 15;
   };
 
@@ -590,7 +593,7 @@ function Dashboard() {
         <footer className="flex items-center justify-between text-[10px] text-muted-foreground uppercase tracking-[0.25em]">
           <span>OPSAI · Ops Intelligence · via {channelLabel}</span>
           <span className="tabular-nums normal-case tracking-normal">
-            {now.toISOString().replace("T", " ").slice(0, 19)} UTC
+            {now ? `${now.toISOString().replace("T", " ").slice(0, 19)} UTC` : "—"}
           </span>
         </footer>
       </div>

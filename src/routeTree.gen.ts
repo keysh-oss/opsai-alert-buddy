@@ -13,6 +13,7 @@ import { Route as IncidentDetailsRouteImport } from './routes/incident-details'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiPublicSeedIncidentsRouteImport } from './routes/api/public/seed-incidents'
 import { Route as ApiPublicCreateAlarmIncidentRouteImport } from './routes/api/public/create-alarm-incident'
+import { Route as ApiPublicAutoMonitorAlarmsRouteImport } from './routes/api/public/auto-monitor-alarms'
 
 const IncidentDetailsRoute = IncidentDetailsRouteImport.update({
   id: '/incident-details',
@@ -35,16 +36,24 @@ const ApiPublicCreateAlarmIncidentRoute =
     path: '/api/public/create-alarm-incident',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicAutoMonitorAlarmsRoute =
+  ApiPublicAutoMonitorAlarmsRouteImport.update({
+    id: '/api/public/auto-monitor-alarms',
+    path: '/api/public/auto-monitor-alarms',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/incident-details': typeof IncidentDetailsRoute
+  '/api/public/auto-monitor-alarms': typeof ApiPublicAutoMonitorAlarmsRoute
   '/api/public/create-alarm-incident': typeof ApiPublicCreateAlarmIncidentRoute
   '/api/public/seed-incidents': typeof ApiPublicSeedIncidentsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/incident-details': typeof IncidentDetailsRoute
+  '/api/public/auto-monitor-alarms': typeof ApiPublicAutoMonitorAlarmsRoute
   '/api/public/create-alarm-incident': typeof ApiPublicCreateAlarmIncidentRoute
   '/api/public/seed-incidents': typeof ApiPublicSeedIncidentsRoute
 }
@@ -52,6 +61,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/incident-details': typeof IncidentDetailsRoute
+  '/api/public/auto-monitor-alarms': typeof ApiPublicAutoMonitorAlarmsRoute
   '/api/public/create-alarm-incident': typeof ApiPublicCreateAlarmIncidentRoute
   '/api/public/seed-incidents': typeof ApiPublicSeedIncidentsRoute
 }
@@ -60,18 +70,21 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/incident-details'
+    | '/api/public/auto-monitor-alarms'
     | '/api/public/create-alarm-incident'
     | '/api/public/seed-incidents'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/incident-details'
+    | '/api/public/auto-monitor-alarms'
     | '/api/public/create-alarm-incident'
     | '/api/public/seed-incidents'
   id:
     | '__root__'
     | '/'
     | '/incident-details'
+    | '/api/public/auto-monitor-alarms'
     | '/api/public/create-alarm-incident'
     | '/api/public/seed-incidents'
   fileRoutesById: FileRoutesById
@@ -79,6 +92,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   IncidentDetailsRoute: typeof IncidentDetailsRoute
+  ApiPublicAutoMonitorAlarmsRoute: typeof ApiPublicAutoMonitorAlarmsRoute
   ApiPublicCreateAlarmIncidentRoute: typeof ApiPublicCreateAlarmIncidentRoute
   ApiPublicSeedIncidentsRoute: typeof ApiPublicSeedIncidentsRoute
 }
@@ -113,12 +127,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicCreateAlarmIncidentRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/auto-monitor-alarms': {
+      id: '/api/public/auto-monitor-alarms'
+      path: '/api/public/auto-monitor-alarms'
+      fullPath: '/api/public/auto-monitor-alarms'
+      preLoaderRoute: typeof ApiPublicAutoMonitorAlarmsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   IncidentDetailsRoute: IncidentDetailsRoute,
+  ApiPublicAutoMonitorAlarmsRoute: ApiPublicAutoMonitorAlarmsRoute,
   ApiPublicCreateAlarmIncidentRoute: ApiPublicCreateAlarmIncidentRoute,
   ApiPublicSeedIncidentsRoute: ApiPublicSeedIncidentsRoute,
 }

@@ -1,9 +1,10 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import { readFileSync } from "fs";
+import { readFileSync, writeFileSync, existsSync } from "fs";
 import { resolve } from "path";
 
-// Load the root .env so SLACK_API_KEY is available to the Vite process
+const STATE_FILE = resolve(__dirname, ".iwr1-state.json");
+
 function loadRootEnv() {
   try {
     const envPath = resolve(__dirname, "../.env");
@@ -17,16 +18,27 @@ function loadRootEnv() {
       const val = trimmed.slice(eq + 1).trim();
       if (key && !(key in process.env)) process.env[key] = val;
     }
-  } catch {
-    // root .env absent — fine, will fall back to simulation
-  }
+  } catch {}
+}
+
+function readState() {
+  try {
+    if (existsSync(STATE_FILE)) return JSON.parse(readFileSync(STATE_FILE, "utf8"));
+  } catch {}
+  return { lastTs: null };
+}
+
+function writeState(state) {
+  try { writeFileSync(STATE_FILE, JSON.stringify(state), "utf8"); } catch {}
 }
 
 function iwr1SlackPlugin() {
   loadRootEnv();
 
-  let lastTs = null;
-  let latestAlarm = null; // { text, ts, severity }
+  // Persist lastTs across restarts so we never re-fire an already-seen alarm
+  const state = readState();
+  let lastTs = state.lastTs;
+  let latestAlarm = null;
 
   async function pollIwr1() {
     const apiKey = process.env.SLACK_API_KEY;
@@ -34,7 +46,6 @@ function iwr1SlackPlugin() {
     if (!apiKey) return;
 
     try {
-      // Resolve channel ID
       const listRes = await fetch("https://slack.com/api/conversations.list", {
         method: "POST",
         headers: {
@@ -49,14 +60,13 @@ function iwr1SlackPlugin() {
       );
       if (!channel) return;
 
-      // Fetch recent history
       const histRes = await fetch("https://slack.com/api/conversations.history", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/x-www-form-urlencoded",
         },
-        body: new URLSearchParams({ channel: channel.id, limit: "10" }),
+        body: new URLSearchParams({ channel: channel.id, limit: "20" }),
       });
       const histData = await histRes.json();
       if (!histData.ok) return;
@@ -64,30 +74,33 @@ function iwr1SlackPlugin() {
       const messages = histData.messages ?? [];
       if (!messages.length) return;
 
-      const newest = messages[0];
-      if (newest.ts === lastTs) return; // no new messages
+      // Find newest message that is newer than lastTs (or any if lastTs null)
+      const newMessages = lastTs
+        ? messages.filter(m => parseFloat(m.ts) > parseFloat(lastTs))
+        : [messages[0]];
 
-      // Check if it looks like a CRITICAL/P1 alarm
-      const text = (newest.text ?? "").toUpperCase();
-      const isCritical =
-        text.includes("CRITICAL") ||
-        text.includes("P1") ||
-        text.includes("SEV1") ||
-        text.includes("ALERT") ||
-        text.includes("DOWN") ||
-        text.includes("OUTAGE");
+      for (const msg of newMessages.reverse()) {
+        const text = (msg.text ?? "").toUpperCase();
+        const isCritical =
+          text.includes("CRITICAL") || text.includes("P1") || text.includes("SEV1") ||
+          text.includes("ALERT") || text.includes("DOWN") || text.includes("OUTAGE") ||
+          text.includes("INCIDENT");
 
-      if (isCritical) {
-        lastTs = newest.ts;
-        latestAlarm = {
-          ok:        true,
-          ts:        newest.ts,
-          text:      newest.text,
-          severity:  "P1",
-          channel:   channelName,
-          source:    "slack-real",
-        };
-        console.log(`[iwr1-plugin] 🚨 New CRITICAL in #${channelName}: ${newest.text.slice(0, 80)}`);
+        if (isCritical) {
+          lastTs = msg.ts;
+          writeState({ lastTs });
+          latestAlarm = {
+            ok:       true,
+            ts:       msg.ts,
+            // wallTime is what the UI uses as the incident open time
+            wallTime: new Date(parseFloat(msg.ts) * 1000).toISOString(),
+            text:     msg.text,
+            severity: "P1",
+            channel:  channelName,
+            source:   "slack-real",
+          };
+          console.log(`[iwr1-plugin] 🚨 New CRITICAL in #${channelName} [${msg.ts}]: ${msg.text.slice(0, 80)}`);
+        }
       }
     } catch (err) {
       console.warn("[iwr1-plugin] poll error:", err.message);
@@ -97,17 +110,14 @@ function iwr1SlackPlugin() {
   return {
     name: "iwr1-slack-monitor",
     configureServer(server) {
-      // Expose a local API endpoint the browser polls
-      server.middlewares.use("/iwr1-status", (req, res) => {
+      server.middlewares.use("/iwr1-status", (_req, res) => {
         res.setHeader("Content-Type", "application/json");
         res.end(JSON.stringify(latestAlarm ?? { ok: false }));
       });
 
-      // Start polling immediately and every 10 s
       void pollIwr1();
       setInterval(() => { void pollIwr1(); }, 10_000);
-
-      console.log("[iwr1-plugin] Slack #iwr-1 monitor started (10s interval)");
+      console.log(`[iwr1-plugin] started — lastTs=${lastTs ?? "none"} (10s poll)`);
     },
   };
 }

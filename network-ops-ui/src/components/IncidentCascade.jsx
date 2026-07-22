@@ -136,9 +136,15 @@ function PIRModal({ onClose }) {
   );
 }
 
-export default function IncidentCascade({ onResolve, onClose, slackPayload }) {
+const STATUS_BADGE = {
+  open:          { label: "OPEN",          cls: "bg-red-500/20 text-red-400 border-red-500/40" },
+  investigating: { label: "INVESTIGATING", cls: "bg-yellow-500/20 text-yellow-300 border-yellow-500/40" },
+  resolved:      { label: "RESOLVED",      cls: "bg-emerald-500/20 text-emerald-400 border-emerald-500/40" },
+};
+
+export default function IncidentCascade({ incident, onResolve, onClose, onStatusChange }) {
   const [step, setStep] = useState(0);
-  const [status, setStatus] = useState("open"); // open | investigating | resolved
+  const [status, setStatus] = useState(incident?.status ?? "open");
   const [showRCA, setShowRCA] = useState(false);
   const [showChange, setShowChange] = useState(false);
   const [showInfra, setShowInfra] = useState(false);
@@ -147,25 +153,30 @@ export default function IncidentCascade({ onResolve, onClose, slackPayload }) {
   const [runbookDone, setRunbookDone] = useState({});
 
   useEffect(() => {
-    // Auto-cascade sub-popups
     const t1 = setTimeout(() => setStep(1), 400);
     const t2 = setTimeout(() => setStep(2), 900);
     return () => { clearTimeout(t1); clearTimeout(t2); };
   }, []);
 
-  const handleAcknowledge = () => setStatus("investigating");
+  const handleAcknowledge = () => {
+    setStatus("investigating");
+    onStatusChange?.(incident?.id, "investigating");
+  };
 
   const handleResolve = () => {
     setStatus("resolved");
-    onResolve();
+    onStatusChange?.(incident?.id, "resolved");
+    onResolve?.();
     setShowPIR(true);
   };
 
-  const STATUS_BADGE = {
-    open:          { label: "OPEN",          cls: "bg-red-500/20 text-red-400 border-red-500/40" },
-    investigating: { label: "INVESTIGATING", cls: "bg-yellow-500/20 text-yellow-300 border-yellow-500/40" },
-    resolved:      { label: "RESOLVED",      cls: "bg-emerald-500/20 text-emerald-400 border-emerald-500/40" },
-  };
+  const isReal    = incident?.source === "slack-real";
+  const incidentSummary = incident?.summary ?? "RADIUS accounting starts failing — Access-Reject cascade on Liberty APN. Missing DB index + update lock contention on session ID sequence table.";
+  const incidentTitle   = incident?.title   ?? "P1 — Loss of RADIUS traffic for Liberty APN";
+  const incidentTime    = incident?.openedAt ?? new Date().toUTCString();
+  const incidentId      = incident?.id       ?? "INC-????";
+  const assignee        = incident?.assignee ?? "Anand";
+  const channel         = incident?.channel  ?? "#iwr-1";
 
   return (
     <>
@@ -182,15 +193,15 @@ export default function IncidentCascade({ onResolve, onClose, slackPayload }) {
                   <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${STATUS_BADGE[status].cls}`}>
                     {STATUS_BADGE[status].label}
                   </span>
-                  <span className="text-[10px] text-gray-500">INC-0042 · #iwr-1</span>
-                  {slackPayload && (
-                    <span className="text-[10px] text-emerald-500 font-mono">⚡ iwr-1 webhook</span>
+                  <span className="text-[10px] text-gray-500">{incidentId} · {channel}</span>
+                  {isReal && (
+                    <span className="text-[10px] text-emerald-500 font-mono">⚡ iwr-1 live</span>
                   )}
                 </div>
-                <h2 className="text-lg font-bold text-white">P1 — Loss of RADIUS traffic for Liberty APN</h2>
+                <h2 className="text-lg font-bold text-white">{incidentTitle}</h2>
                 <div className="flex items-center gap-4 mt-2 text-xs text-gray-400">
-                  <span>🕐 09:14 UTC · 2026-07-21</span>
-                  <span className="text-blue-400 font-bold">Primary On-Call: <span className="text-white">Anand</span></span>
+                  <span>🕐 {incidentTime}</span>
+                  <span className="text-blue-400 font-bold">Primary On-Call: <span className="text-white">{assignee}</span></span>
                 </div>
               </div>
               <button onClick={onClose} className="text-gray-500 hover:text-white ml-4 shrink-0">✕</button>
@@ -198,9 +209,9 @@ export default function IncidentCascade({ onResolve, onClose, slackPayload }) {
           </div>
 
           <div className="p-6 space-y-5">
-            {/* Summary */}
-            <div className="panel-sm p-3 text-xs text-gray-300 leading-relaxed border-l-4 border-red-500">
-              RADIUS accounting starts failing — Access-Reject cascade on Liberty APN. Missing DB index + update lock contention on session ID sequence table. Triggered by elevated load post CHG-1190 (AT&T DE migration).
+            {/* Summary — real Slack text when available */}
+            <div className="panel-sm p-3 text-xs text-gray-300 leading-relaxed border-l-4 border-red-500 whitespace-pre-wrap">
+              {incidentSummary}
             </div>
 
             {/* Runbook */}

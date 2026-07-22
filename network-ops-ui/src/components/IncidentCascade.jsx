@@ -183,7 +183,7 @@ export default function IncidentCascade({ incident, onResolve, onClose, onStatus
       {/* Main incident modal — side-by-side with copilot when open */}
       <div className="modal-backdrop" style={{ zIndex: 60 }}>
         <div className={`flex gap-4 w-full max-w-5xl transition-all duration-300 ${showCopilot ? "" : "justify-center"}`}>
-        <div className="modal-box flex-1 max-w-3xl p-0 overflow-hidden">
+        <div className="modal-box flex-1 max-w-3xl p-0 overflow-hidden flex flex-col" style={{ maxHeight: "90vh" }}>
           {/* Header */}
           <div className="bg-gradient-to-r from-red-900/60 to-gray-900 px-6 py-4 border-b border-red-700/50">
             <div className="flex items-start justify-between">
@@ -208,7 +208,8 @@ export default function IncidentCascade({ incident, onResolve, onClose, onStatus
             </div>
           </div>
 
-          <div className="p-6 space-y-5">
+          {/* Scrollable body — header and actions stay pinned */}
+          <div className="flex-1 overflow-y-auto p-6 space-y-5">
             {/* Summary — real Slack text when available */}
             <div className="panel-sm p-3 text-xs text-gray-300 leading-relaxed border-l-4 border-red-500 whitespace-pre-wrap">
               {incidentSummary}
@@ -265,47 +266,48 @@ export default function IncidentCascade({ incident, onResolve, onClose, onStatus
               </div>
             )}
 
-            {/* Actions */}
-            <div className="flex flex-wrap gap-2 pt-2 border-t border-gray-800">
-              <button
-                onClick={handleAcknowledge}
-                disabled={status !== "open"}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors border ${
-                  status === "investigating"
-                    ? "border-yellow-500/50 text-yellow-300 bg-yellow-500/10 cursor-default"
-                    : status === "resolved"
-                    ? "border-gray-700 text-gray-600 cursor-not-allowed"
-                    : "btn-primary"
-                }`}
-              >
-                {status === "investigating" ? "✓ Acknowledged" : status === "resolved" ? "Acknowledged" : "Acknowledge"}
-              </button>
-              <button
-                onClick={handleResolve}
-                disabled={status === "resolved"}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                  status === "resolved"
-                    ? "bg-emerald-700/30 text-emerald-600 border border-emerald-700/30 cursor-default"
-                    : "btn-success"
-                }`}
-              >
-                {status === "resolved" ? "✓ Resolved" : "Resolve"}
-              </button>
-              <button
-                onClick={() => setShowCopilot(p => !p)}
-                className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors border ${showCopilot ? "border-emerald-500/50 text-emerald-400 bg-emerald-500/10" : "border-gray-600 text-gray-400 hover:text-white bg-gray-700/30"}`}
-              >
-                🤖 Copilot
-              </button>
-              <button onClick={onClose} className="btn-ghost ml-auto">Dismiss</button>
-            </div>
+          </div>
+
+          {/* Pinned action bar — always visible regardless of scroll position */}
+          <div className="flex flex-wrap gap-2 px-6 py-3 border-t border-gray-800 bg-[#161b27] shrink-0">
+            <button
+              onClick={handleAcknowledge}
+              disabled={status !== "open"}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors border ${
+                status === "investigating"
+                  ? "border-yellow-500/50 text-yellow-300 bg-yellow-500/10 cursor-default"
+                  : status === "resolved"
+                  ? "border-gray-700 text-gray-600 cursor-not-allowed"
+                  : "btn-primary"
+              }`}
+            >
+              {status === "investigating" ? "✓ Acknowledged" : status === "resolved" ? "Acknowledged" : "Acknowledge"}
+            </button>
+            <button
+              onClick={handleResolve}
+              disabled={status === "resolved"}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                status === "resolved"
+                  ? "bg-emerald-700/30 text-emerald-600 border border-emerald-700/30 cursor-default"
+                  : "btn-success"
+              }`}
+            >
+              {status === "resolved" ? "✓ Resolved" : "Resolve"}
+            </button>
+            <button
+              onClick={() => setShowCopilot(p => !p)}
+              className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors border ${showCopilot ? "border-emerald-500/50 text-emerald-400 bg-emerald-500/10" : "border-gray-600 text-gray-400 hover:text-white bg-gray-700/30"}`}
+            >
+              🤖 Copilot
+            </button>
+            <button onClick={onClose} className="btn-ghost ml-auto">Dismiss</button>
           </div>
         </div>
 
         {/* Copilot sidebar panel */}
         {showCopilot && (
           <div className="modal-box w-80 p-0 overflow-hidden flex flex-col" style={{ height: "80vh" }}>
-            <CopilotPanel incidentContext={slackPayload} />
+            <CopilotPanel incidentContext={incident} />
           </div>
         )}
         </div>

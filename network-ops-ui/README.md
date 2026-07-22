@@ -175,3 +175,6 @@ npm run preview   # serve the production build locally
    curl -s -o /dev/null -w "HTTP %{http_code}\n" http://localhost:5173/
    curl -s http://localhost:5173/iwr1-status
    Run shell command
+
+to run on the linode.
+   node node_modules/vite/bin/vite.js --port 5173 --host

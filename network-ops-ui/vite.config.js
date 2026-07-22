@@ -67,11 +67,12 @@ function isCritical(text) {
          t.includes("INCIDENT") || t.includes("FIRING");
 }
 
-// Detect Grafana-originated alarms by the canonical label
+// Detect Grafana-originated alarms — works on both raw alarm text and relayed iwr-1 messages
 function isGrafanaAlarm(text) {
   return /instance\s*=\s*Grafana/i.test(text) ||
          /grafana\.com\/static/i.test(text) ||
-         /\[FIRING:/i.test(text);
+         /\[FIRING:/i.test(text) ||
+         /\*Source App:\*\s*Grafana/i.test(text);
 }
 
 // Extract only the Annotations block from a Grafana alert attachment text.

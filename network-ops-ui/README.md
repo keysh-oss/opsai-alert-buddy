@@ -152,3 +152,15 @@ npm run preview   # serve the production build locally
 - **Tailwind CSS 3** — utility styling (custom design tokens in `tailwind.config.js`)
 - **JetBrains Mono** — monospace font (loaded via CSS)
 - No external state management library — React `useState` / `useEffect` / `useRef` throughout
+
+
+
+
+                                                                       
+      158 -    pkill -f "vite.*5173" 2>/dev/null; sleep 1                             
+      159 -   cd /Users/keysh/Downloads/ops-buddy-demo/opsai-alert-buddy/network-ops-u
+          -i                                                                          
+      160 -   npm run dev 2>&1 &                                                      
+      161 -   sleep 5                                                                 
+      162 -   # Check the plugin is running and the /iwr1-status endpoint exists      
+      163 -   curl -s http://localhost:5173/iwr1-status 

@@ -138,6 +138,7 @@ function PIRModal({ onClose }) {
 
 export default function IncidentCascade({ onResolve, onClose, slackPayload }) {
   const [step, setStep] = useState(0);
+  const [status, setStatus] = useState("open"); // open | investigating | resolved
   const [showRCA, setShowRCA] = useState(false);
   const [showChange, setShowChange] = useState(false);
   const [showInfra, setShowInfra] = useState(false);
@@ -152,9 +153,18 @@ export default function IncidentCascade({ onResolve, onClose, slackPayload }) {
     return () => { clearTimeout(t1); clearTimeout(t2); };
   }, []);
 
+  const handleAcknowledge = () => setStatus("investigating");
+
   const handleResolve = () => {
+    setStatus("resolved");
     onResolve();
     setShowPIR(true);
+  };
+
+  const STATUS_BADGE = {
+    open:          { label: "OPEN",          cls: "bg-red-500/20 text-red-400 border-red-500/40" },
+    investigating: { label: "INVESTIGATING", cls: "bg-yellow-500/20 text-yellow-300 border-yellow-500/40" },
+    resolved:      { label: "RESOLVED",      cls: "bg-emerald-500/20 text-emerald-400 border-emerald-500/40" },
   };
 
   return (
@@ -162,13 +172,16 @@ export default function IncidentCascade({ onResolve, onClose, slackPayload }) {
       {/* Main incident modal — side-by-side with copilot when open */}
       <div className="modal-backdrop" style={{ zIndex: 60 }}>
         <div className={`flex gap-4 w-full max-w-5xl transition-all duration-300 ${showCopilot ? "" : "justify-center"}`}>
-        <div className="modal-box flex-1 max-w-2xl p-0 overflow-hidden">
+        <div className="modal-box flex-1 max-w-3xl p-0 overflow-hidden">
           {/* Header */}
           <div className="bg-gradient-to-r from-red-900/60 to-gray-900 px-6 py-4 border-b border-red-700/50">
             <div className="flex items-start justify-between">
               <div>
-                <div className="flex items-center gap-2 mb-1">
+                <div className="flex items-center gap-2 mb-1 flex-wrap">
                   <span className="badge-critical animate-pulse">P1 · CRITICAL</span>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${STATUS_BADGE[status].cls}`}>
+                    {STATUS_BADGE[status].label}
+                  </span>
                   <span className="text-[10px] text-gray-500">INC-0042 · #iwr-1</span>
                   {slackPayload && (
                     <span className="text-[10px] text-emerald-500 font-mono">⚡ iwr-1 webhook</span>
@@ -180,7 +193,7 @@ export default function IncidentCascade({ onResolve, onClose, slackPayload }) {
                   <span className="text-blue-400 font-bold">Primary On-Call: <span className="text-white">Anand</span></span>
                 </div>
               </div>
-              <button onClick={onClose} className="text-gray-500 hover:text-white ml-4">✕</button>
+              <button onClick={onClose} className="text-gray-500 hover:text-white ml-4 shrink-0">✕</button>
             </div>
           </div>
 
@@ -242,16 +255,38 @@ export default function IncidentCascade({ onResolve, onClose, slackPayload }) {
             )}
 
             {/* Actions */}
-            <div className="flex gap-2 pt-2 border-t border-gray-800">
-              <button className="btn-primary flex-1">Acknowledge</button>
-              <button onClick={handleResolve} className="btn-success flex-1">Resolve</button>
+            <div className="flex flex-wrap gap-2 pt-2 border-t border-gray-800">
+              <button
+                onClick={handleAcknowledge}
+                disabled={status !== "open"}
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors border ${
+                  status === "investigating"
+                    ? "border-yellow-500/50 text-yellow-300 bg-yellow-500/10 cursor-default"
+                    : status === "resolved"
+                    ? "border-gray-700 text-gray-600 cursor-not-allowed"
+                    : "btn-primary"
+                }`}
+              >
+                {status === "investigating" ? "✓ Acknowledged" : status === "resolved" ? "Acknowledged" : "Acknowledge"}
+              </button>
+              <button
+                onClick={handleResolve}
+                disabled={status === "resolved"}
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                  status === "resolved"
+                    ? "bg-emerald-700/30 text-emerald-600 border border-emerald-700/30 cursor-default"
+                    : "btn-success"
+                }`}
+              >
+                {status === "resolved" ? "✓ Resolved" : "Resolve"}
+              </button>
               <button
                 onClick={() => setShowCopilot(p => !p)}
                 className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors border ${showCopilot ? "border-emerald-500/50 text-emerald-400 bg-emerald-500/10" : "border-gray-600 text-gray-400 hover:text-white bg-gray-700/30"}`}
               >
                 🤖 Copilot
               </button>
-              <button onClick={onClose} className="btn-ghost">Dismiss</button>
+              <button onClick={onClose} className="btn-ghost ml-auto">Dismiss</button>
             </div>
           </div>
         </div>

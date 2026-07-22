@@ -64,7 +64,27 @@ function isCritical(text) {
   const t = text.toUpperCase();
   return t.includes("CRITICAL") || t.includes("P1") || t.includes("SEV1") ||
          t.includes("ALERT") || t.includes("DOWN") || t.includes("OUTAGE") ||
-         t.includes("INCIDENT");
+         t.includes("INCIDENT") || t.includes("FIRING");
+}
+
+// Detect Grafana-originated alarms by the canonical label
+function isGrafanaAlarm(text) {
+  return /instance\s*=\s*Grafana/i.test(text) ||
+         /grafana\.com\/static/i.test(text) ||
+         /\[FIRING:/i.test(text);
+}
+
+// Extract only the Annotations block from a Grafana alert attachment text.
+// Strips Slack URL markup and the " - summary = " prefix.
+function extractAnnotations(text) {
+  const match = text.match(/Annotations:\s*\n([\s\S]*?)(?=\nSource:|\nSilence:|\nDashboard:|\nPanel:|$)/i);
+  if (!match) return null;
+  return match[1]
+    .replace(/^ - summary = /gm, "")   // strip label prefix
+    .replace(/<([^|>]+)\|([^>]+)>/g, "$2") // Slack rich links → label
+    .replace(/<([^>]+)>/g, "")             // bare Slack URLs → remove
+    .replace(/&amp;/g, "&").replace(/&gt;/g, ">").replace(/&lt;/g, "<")
+    .trim();
 }
 
 function iwr1SlackPlugin() {
@@ -133,11 +153,16 @@ function iwr1SlackPlugin() {
       if (!alreadyPosted) {
         const iwr1Name  = process.env.SLACK_IWR_CHANNEL_NAME   ?? "iwr-1";
         const alarmName = process.env.SLACK_ALARM_CHANNEL_NAME ?? "ops-de-apac-alarms-dummy";
+        const grafana   = isGrafanaAlarm(text);
+        const section   = grafana ? "Annotations" : "Alarm Details";
+        const detail    = grafana ? (extractAnnotations(text) ?? text) : text;
+
         const incidentMsg =
           `:rotating_light: **P1 - CRITICAL Alarm - IWR-1**\n` +
           `*Severity:* P1 (Critical)\n*Status:* Investigating\n` +
+          `*Source App:* ${grafana ? "Grafana" : alarmName}\n` +
           `*Description:* A critical alarm was detected and escalated to the IWR channel.\n\n` +
-          `**Alarm Details:**\n${text}\n\n` +
+          `**${section}:**\n${detail}\n\n` +
           `**Alarm Timestamp:** ${msg.ts}\n\n` +
           `**Action Items:**\n` +
           `1. Verify the affected service or network path\n` +
@@ -150,7 +175,7 @@ function iwr1SlackPlugin() {
           channel: channelIds.iwr1,
           text:    incidentMsg,
         });
-        console.log(`[iwr1-plugin] 📤 Relayed alarm to #${iwr1Name}: ${text.slice(0, 80)}`);
+        console.log(`[iwr1-plugin] 📤 Relayed [${grafana ? "Grafana" : "manual"}] alarm to #${iwr1Name}: ${detail.slice(0, 80)}`);
       }
 
       lastAlarmTs = msg.ts;
@@ -179,13 +204,14 @@ function iwr1SlackPlugin() {
       writeState({ lastIwr1Ts, lastAlarmTs });
 
       latestAlarm = {
-        ok:       true,
-        ts:       msg.ts,
-        wallTime: new Date(parseFloat(msg.ts) * 1000).toISOString(),
-        text:     text,
-        severity: "P1",
-        channel:  process.env.SLACK_IWR_CHANNEL_NAME ?? "iwr-1",
-        source:   "slack-real",
+        ok:        true,
+        ts:        msg.ts,
+        wallTime:  new Date(parseFloat(msg.ts) * 1000).toISOString(),
+        text:      text,
+        severity:  "P1",
+        channel:   process.env.SLACK_IWR_CHANNEL_NAME ?? "iwr-1",
+        source:    "slack-real",
+        sourceApp: isGrafanaAlarm(text) ? "Grafana" : "Slack",
       };
       console.log(`[iwr1-plugin] 🚨 New CRITICAL in #iwr-1 [${msg.ts}]: ${text.slice(0, 80)}`);
     }

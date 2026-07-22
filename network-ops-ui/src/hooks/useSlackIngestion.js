@@ -26,13 +26,14 @@ export function useSlackIngestion({ onPayload, enabled = true }) {
           firedTsRef.current = data.ts;
           setPollStatus("connected");
           const payload = {
-            source:      "slack-real",
-            channel:     data.channel ?? "iwr-1",
-            ts:          data.ts,
-            text:        data.text ?? "",
-            event:       "P1_INCIDENT_TRIGGERED",
-            severity:    data.severity ?? "P1",
-            assignee:    "Anand",
+            source:    "slack-real",
+            sourceApp: data.sourceApp ?? "Slack",
+            channel:   data.channel ?? "iwr-1",
+            ts:        data.ts,
+            text:      data.text ?? "",
+            event:     "P1_INCIDENT_TRIGGERED",
+            severity:  data.severity ?? "P1",
+            assignee:  "Anand",
           };
           window.dispatchEvent(new CustomEvent("slack:iwr-1", { detail: payload }));
           cbRef.current(payload);

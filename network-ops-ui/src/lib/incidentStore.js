@@ -45,34 +45,52 @@ export function updateIncident(id, patch) {
 }
 
 /**
- * Extracts only the **Alarm Details:** block from the iwr-1 bot message.
- * Falls back to the full text if the section isn't found.
- *
- * Expected bot message shape:
- *   🚨 **P1 - CRITICAL Alarm - IWR-1**
- *   ...
- *   **Alarm Details:**
- *   CRITICAL ALARM - ...
- *   Router: ...
- *   Customer: ...
- *   Impact: ...
- *
- *   **Alarm Timestamp:** ...
- *   **Action Items:**
- *   ...
+ * Detects whether the iwr-1 message originated from Grafana.
+ * Grafana alarms always contain "instance = Grafana" in their Labels block,
+ * or carry the "*Source App:* Grafana" tag added by the relay.
+ */
+function detectSourceApp(rawText) {
+  if (/\*Source App:\*\s*Grafana/i.test(rawText)) return "Grafana";
+  if (/instance\s*=\s*Grafana/i.test(rawText))    return "Grafana";
+  if (/\[FIRING:/i.test(rawText))                  return "Grafana";
+  return "Slack";
+}
+
+/**
+ * For Grafana alarms: extract the **Annotations:** block.
+ * Strips the " - summary = " label prefix and Slack URL markup.
+ */
+function extractAnnotations(rawText) {
+  const match = rawText.match(
+    /\*\*Annotations:\*\*\s*\n([\s\S]*?)(?=\n\*\*|\n\n\*\*|$)/i
+  ) ?? rawText.match(
+    /Annotations:\s*\n([\s\S]*?)(?=\nSource:|\nSilence:|\nDashboard:|\nPanel:|\n\*\*|$)/i
+  );
+  if (!match) return null;
+  return cleanText(match[1])
+    .replace(/^ - summary = /gm, "")
+    .trim();
+}
+
+/**
+ * For manual/Slack alarms: extract the **Alarm Details:** block.
  */
 function extractAlarmDetails(rawText) {
-  // Match everything between "**Alarm Details:**" and the next "**" section header
   const match = rawText.match(
     /\*\*Alarm Details:\*\*\s*\n([\s\S]*?)(?=\n\*\*|\n\n\*\*|$)/i
   );
-
-  if (match && match[1].trim()) {
-    return cleanText(match[1].trim());
-  }
-
-  // Fallback: strip all Slack formatting and return whole text (truncated)
+  if (match && match[1].trim()) return cleanText(match[1].trim());
   return cleanText(rawText).slice(0, 500);
+}
+
+/**
+ * Top-level extractor — routes to Annotations or Alarm Details based on source.
+ */
+function extractSummary(rawText, sourceApp) {
+  if (sourceApp === "Grafana") {
+    return extractAnnotations(rawText) ?? extractAlarmDetails(rawText);
+  }
+  return extractAlarmDetails(rawText);
 }
 
 function cleanText(text) {
@@ -110,11 +128,12 @@ export function buildIncidentFromPayload(payload, overrides = {}) {
     timeZone: "UTC", timeZoneName: "short",
   });
 
-  const isReal  = payload?.source === "slack-real";
-  const rawText = payload?.text ?? payload?.summary ?? "";
+  const isReal    = payload?.source === "slack-real";
+  const rawText   = payload?.text ?? payload?.summary ?? "";
+  const sourceApp = payload?.sourceApp ?? detectSourceApp(rawText);
 
   const alarmDetails = isReal
-    ? extractAlarmDetails(rawText)
+    ? extractSummary(rawText, sourceApp)
     : "P1 incident triggered from #iwr-1.";
 
   const title = isReal
@@ -132,6 +151,7 @@ export function buildIncidentFromPayload(payload, overrides = {}) {
     openedAt:     timeStr,
     openedAtMs:   ts.getTime(),
     source:       payload?.source ?? "simulation",
+    sourceApp,
     summary:      alarmDetails,
     rcaIndices:   payload?.rcaIndices ?? [],
     deltaProfile: payload?.deltaProfile ?? "",

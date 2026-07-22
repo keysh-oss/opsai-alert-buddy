@@ -170,7 +170,8 @@ export default function IncidentCascade({ incident, onResolve, onClose, onStatus
     setShowPIR(true);
   };
 
-  const isReal    = incident?.source === "slack-real";
+  const isReal      = incident?.source === "slack-real";
+  const isGrafana   = incident?.sourceApp === "Grafana";
   const incidentSummary = incident?.summary ?? "RADIUS accounting starts failing — Access-Reject cascade on Liberty APN. Missing DB index + update lock contention on session ID sequence table.";
   const incidentTitle   = incident?.title   ?? "P1 — Loss of RADIUS traffic for Liberty APN";
   const incidentTime    = incident?.openedAt ?? new Date().toUTCString();
@@ -196,6 +197,9 @@ export default function IncidentCascade({ incident, onResolve, onClose, onStatus
                   <span className="text-[10px] text-gray-500">{incidentId} · {channel}</span>
                   {isReal && (
                     <span className="text-[10px] text-emerald-500 font-mono">⚡ iwr-1 live</span>
+                  )}
+                  {isGrafana && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded border bg-orange-500/20 text-orange-400 border-orange-500/40">◈ Grafana</span>
                   )}
                 </div>
                 <h2 className="text-lg font-bold text-white">{incidentTitle}</h2>

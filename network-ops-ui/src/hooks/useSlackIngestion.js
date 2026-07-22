@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { getIncidents } from "../lib/incidentStore.js";
 
 const SLACK_CHANNEL    = import.meta.env.VITE_SLACK_CHANNEL ?? "iwr-1";
 const POLL_INTERVAL_MS = 10_000;
@@ -11,7 +12,11 @@ const POLL_INTERVAL_MS = 10_000;
 export function useSlackIngestion({ onPayload, enabled = true }) {
   const cbRef      = useRef(onPayload);
   cbRef.current    = onPayload;
-  const firedTsRef = useRef(null);
+
+  // Seed from the most recent stored incident so a page refresh never re-fires
+  // the last alarm (the plugin keeps latestAlarm in memory across refreshes).
+  const lastStoredTs = getIncidents().find(i => i.slackTs)?.slackTs ?? null;
+  const firedTsRef   = useRef(lastStoredTs);
   const [pollStatus, setPollStatus] = useState("idle");
 
   useEffect(() => {

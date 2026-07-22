@@ -30,6 +30,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+# Runtime state (server-specific, regenerated on first start)
+network-ops-ui/.iwr1-state.json
+
 # Environment variables and secrets
 .env
 .env.local

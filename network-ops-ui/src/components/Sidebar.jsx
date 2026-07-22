@@ -12,7 +12,16 @@ const PAGES = [
   { id: "integrations", label: "Integrations",     icon: "⟳" },
 ];
 
-export default function Sidebar({ page, setPage, criticalCount }) {
+const POLL_DOT = {
+  idle:      { color: "bg-gray-600",    label: "sim mode" },
+  polling:   { color: "bg-yellow-400 animate-pulse", label: "connecting…" },
+  connected: { color: "bg-emerald-500", label: "iwr-1 live" },
+  error:     { color: "bg-red-500",     label: "poll error" },
+};
+
+export default function Sidebar({ page, setPage, criticalCount, pollStatus = "idle", onOpenCopilot, copilotActive }) {
+  const dot = POLL_DOT[pollStatus] ?? POLL_DOT.idle;
+
   return (
     <aside className="w-56 shrink-0 bg-[#0d1017] border-r border-gray-800 flex flex-col min-h-screen">
       {/* Logo */}
@@ -49,12 +58,30 @@ export default function Sidebar({ page, setPage, criticalCount }) {
         ))}
       </nav>
 
+      {/* Copilot toggle — always visible */}
+      <div className="px-2 pb-2">
+        <button
+          onClick={onOpenCopilot}
+          className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all border ${
+            copilotActive
+              ? "bg-emerald-600/20 border-emerald-500/40 text-emerald-300"
+              : "bg-gray-700/20 border-gray-700/40 text-gray-400 hover:text-white hover:border-gray-500/50"
+          }`}
+        >
+          <span className="text-base leading-none">🤖</span>
+          <span>OpsAI Copilot</span>
+          {copilotActive && (
+            <span className="ml-auto h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+          )}
+        </button>
+      </div>
+
       {/* Footer */}
       <div className="px-4 py-3 border-t border-gray-800 text-[10px] text-gray-600">
-        <div>v1.0.0 · iwr-1 connected</div>
+        <div>v1.0.0 · #iwr-1</div>
         <div className="flex items-center gap-1 mt-1">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-          <span>Slack · Grafana · PagerDuty</span>
+          <span className={`h-1.5 w-1.5 rounded-full ${dot.color}`} />
+          <span className={pollStatus === "connected" ? "text-emerald-600" : ""}>{dot.label}</span>
         </div>
       </div>
     </aside>

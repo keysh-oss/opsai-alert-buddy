@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { IWR1_TRANSCRIPT, PIR_TEMPLATE } from "../data/mockData.js";
+import SubpopupInfraMatrix from "./SubpopupInfraMatrix.jsx";
+import CopilotPanel from "./CopilotPanel.jsx";
 
 const RUNBOOK_STEPS = [
   { title: "Test config syntax & debug mode", cmd: "radiusd -X", desc: "Runs RADIUS in foreground debug mode — verify no parse errors in config." },
@@ -134,11 +136,13 @@ function PIRModal({ onClose }) {
   );
 }
 
-export default function IncidentCascade({ onResolve, onClose }) {
+export default function IncidentCascade({ onResolve, onClose, slackPayload }) {
   const [step, setStep] = useState(0);
   const [showRCA, setShowRCA] = useState(false);
   const [showChange, setShowChange] = useState(false);
+  const [showInfra, setShowInfra] = useState(false);
   const [showPIR, setShowPIR] = useState(false);
+  const [showCopilot, setShowCopilot] = useState(false);
   const [runbookDone, setRunbookDone] = useState({});
 
   useEffect(() => {
@@ -155,9 +159,10 @@ export default function IncidentCascade({ onResolve, onClose }) {
 
   return (
     <>
-      {/* Main incident modal */}
+      {/* Main incident modal — side-by-side with copilot when open */}
       <div className="modal-backdrop" style={{ zIndex: 60 }}>
-        <div className="modal-box w-full max-w-2xl p-0 overflow-hidden">
+        <div className={`flex gap-4 w-full max-w-5xl transition-all duration-300 ${showCopilot ? "" : "justify-center"}`}>
+        <div className="modal-box flex-1 max-w-2xl p-0 overflow-hidden">
           {/* Header */}
           <div className="bg-gradient-to-r from-red-900/60 to-gray-900 px-6 py-4 border-b border-red-700/50">
             <div className="flex items-start justify-between">
@@ -165,6 +170,9 @@ export default function IncidentCascade({ onResolve, onClose }) {
                 <div className="flex items-center gap-2 mb-1">
                   <span className="badge-critical animate-pulse">P1 · CRITICAL</span>
                   <span className="text-[10px] text-gray-500">INC-0042 · #iwr-1</span>
+                  {slackPayload && (
+                    <span className="text-[10px] text-emerald-500 font-mono">⚡ iwr-1 webhook</span>
+                  )}
                 </div>
                 <h2 className="text-lg font-bold text-white">P1 — Loss of RADIUS traffic for Liberty APN</h2>
                 <div className="flex items-center gap-4 mt-2 text-xs text-gray-400">
@@ -213,7 +221,7 @@ export default function IncidentCascade({ onResolve, onClose }) {
             {step >= 2 && (
               <div className="animate-fade-in">
                 <div className="text-[11px] text-purple-400 uppercase tracking-widest font-bold mb-2">◈ Contextual Correlations</div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   <button onClick={() => setShowRCA(true)} className="panel-sm p-3 text-left hover:border-yellow-500/50 transition-colors group">
                     <div className="text-[10px] text-yellow-400 font-bold uppercase tracking-widest mb-1">Sub-popup A</div>
                     <div className="text-xs text-gray-300 group-hover:text-white">RCA/PIR Correlation →</div>
@@ -224,6 +232,11 @@ export default function IncidentCascade({ onResolve, onClose }) {
                     <div className="text-xs text-gray-300 group-hover:text-white">Historical Delta Change →</div>
                     <div className="text-[10px] text-gray-500">CHG-1190 · AT&T APN migration</div>
                   </button>
+                  <button onClick={() => setShowInfra(true)} className="panel-sm p-3 text-left hover:border-cyan-500/50 transition-colors group">
+                    <div className="text-[10px] text-cyan-400 font-bold uppercase tracking-widest mb-1">Sub-popup C</div>
+                    <div className="text-xs text-gray-300 group-hover:text-white">Target Infra Matrix →</div>
+                    <div className="text-[10px] text-gray-500">AAA-LAX01-01/02 · Live HA</div>
+                  </button>
                 </div>
               </div>
             )}
@@ -232,15 +245,30 @@ export default function IncidentCascade({ onResolve, onClose }) {
             <div className="flex gap-2 pt-2 border-t border-gray-800">
               <button className="btn-primary flex-1">Acknowledge</button>
               <button onClick={handleResolve} className="btn-success flex-1">Resolve</button>
+              <button
+                onClick={() => setShowCopilot(p => !p)}
+                className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors border ${showCopilot ? "border-emerald-500/50 text-emerald-400 bg-emerald-500/10" : "border-gray-600 text-gray-400 hover:text-white bg-gray-700/30"}`}
+              >
+                🤖 Copilot
+              </button>
               <button onClick={onClose} className="btn-ghost">Dismiss</button>
             </div>
           </div>
         </div>
+
+        {/* Copilot sidebar panel */}
+        {showCopilot && (
+          <div className="modal-box w-80 p-0 overflow-hidden flex flex-col" style={{ height: "80vh" }}>
+            <CopilotPanel incidentContext={slackPayload} />
+          </div>
+        )}
+        </div>
       </div>
 
-      {showRCA    && <SubpopupRCA    onClose={() => setShowRCA(false)} />}
+      {showRCA   && <SubpopupRCA    onClose={() => setShowRCA(false)} />}
       {showChange && <SubpopupChange onClose={() => setShowChange(false)} />}
-      {showPIR    && <PIRModal       onClose={() => { setShowPIR(false); onClose(); }} />}
+      {showInfra && <SubpopupInfraMatrix onClose={() => setShowInfra(false)} />}
+      {showPIR   && <PIRModal       onClose={() => { setShowPIR(false); onClose(); }} />}
     </>
   );
 }

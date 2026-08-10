@@ -22,5 +22,5 @@
   Step 5 — Send a Grafana test alert to ops-de-apac-alarms-dummy and watch nohup.out for the
   next [alarm-monitor] cycle (within 10 seconds).
 
-
+nohup npm run dev -- --port 5173 > nohup.out 2>&1 &
   
